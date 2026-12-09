@@ -22,6 +22,8 @@ export interface Warehouse {
   /** Sparse map keyed by `${x},${y}`. */
   cells: Record<string, CellKind>;
   points: AccessPoint[];
+  /** Number of floors a newly drawn block gets (default 3). */
+  defaultFloors?: number;
   createdAt: number;
   updatedAt: number;
 }

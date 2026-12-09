@@ -11,6 +11,15 @@ XX999,Unknown Product,2
 SP001,Paprika Powder,1
 `;
 
+export const DEFAULT_FLOORS = 3;
+export const MAX_FLOORS = 50;
+
+/** Floors a new block in this layout gets. */
+export function defaultFloorsOf(w: { defaultFloors?: number }): number {
+  const n = w.defaultFloors;
+  return n && Number.isInteger(n) && n >= 1 ? Math.min(n, MAX_FLOORS) : DEFAULT_FLOORS;
+}
+
 export function makeFloors(count: number): Floor[] {
   return Array.from({ length: count }, (_, i) => ({ id: newId(), level: i + 1, name: `Floor ${i + 1}` }));
 }

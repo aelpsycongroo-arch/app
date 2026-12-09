@@ -83,4 +83,17 @@ describe('store persistence (IndexedDB)', () => {
     expect(products.find((p) => p.id === product!.id)?.name).toBe('Old name');
     expect(products.find((p) => p.sku === '8809260947153')?.name).toBe('Cheese Ball 42g');
   });
+
+  it('gives new blocks the layout\'s default number of floors', () => {
+    const wid = useStore.getState().createWarehouse('Two floors', 12, 8, 2);
+    const a = useStore.getState().addBlock(wid, { x: 1, y: 1, w: 2, h: 2 }).block!;
+    expect(a.floors.map((f) => f.level)).toEqual([1, 2]);
+    expect(useStore.getState().setDefaultFloors(wid, 5)).toBeNull();
+    expect(useStore.getState().setDefaultFloors(wid, 0)).toMatch(/1–50/);
+    const b = useStore.getState().addBlock(wid, { x: 5, y: 1, w: 2, h: 2 }).block!;
+    expect(b.floors).toHaveLength(5);
+    expect(useStore.getState().blocks.find((x) => x.id === a.id)!.floors).toHaveLength(2);
+    const def = useStore.getState().createWarehouse('Default', 12, 8);
+    expect(useStore.getState().addBlock(def, { x: 1, y: 1, w: 2, h: 2 }).block!.floors).toHaveLength(3);
+  });
 });

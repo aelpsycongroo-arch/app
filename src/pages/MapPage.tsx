@@ -4,7 +4,8 @@ import { Blueprint, BlueprintLegend } from '../components/Blueprint';
 import { StockSummaryButton } from '../components/StockSummary';
 import { ZoomPan } from '../components/ZoomPan';
 import { useSheetKeyboard } from '../components/useSheetKeyboard';
-import { Badge, Button, Card, Field, Input, Select, cx, parseIntOr } from '../components/ui';
+import { Badge, Button, Card, Field, Input, NumberInput, Select, cx, parseIntOr } from '../components/ui';
+import { DEFAULT_FLOORS, MAX_FLOORS, defaultFloorsOf } from '../domain/sample';
 import { blockContains, validateBlockRect } from '../domain/grid';
 import type { AccessPoint, Block, GridPoint, Warehouse } from '../domain/types';
 import { useActiveWarehouse, useStore } from '../store/useStore';
@@ -39,12 +40,76 @@ export function MapPage() {
   return <Editor key={warehouse.id} warehouse={warehouse} />;
 }
 
-function Welcome() {
+function NewLayoutForm({ onCreated, submitLabel }: { onCreated?: () => void; submitLabel: string }) {
   const createWarehouse = useStore((s) => s.createWarehouse);
-  const loadSample = useStore((s) => s.loadSample);
-  const [name, setName] = useState('Main Warehouse');
+  const count = useStore((s) => s.warehouses.length);
+  const [name, setName] = useState(count ? 'New warehouse' : 'Main Warehouse');
   const [w, setW] = useState('24');
   const [h, setH] = useState('16');
+  const [floors, setFloors] = useState(String(DEFAULT_FLOORS));
+  const num = (v: string, set: (v: string) => void, label: string, max?: number) => (
+    <Field label={label}>
+      <Input
+        inputMode="numeric"
+        value={v}
+        aria-label={label}
+        onFocus={(e) => e.currentTarget.select()}
+        onChange={(e) => set(e.target.value.replace(/[^\d]/g, '').slice(0, max ? String(max).length : 3))}
+        className="w-24"
+      />
+    </Field>
+  );
+  return (
+    <form
+      className="flex flex-col gap-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        createWarehouse(name, parseIntOr(w, 24), parseIntOr(h, 16), Math.min(MAX_FLOORS, Math.max(1, parseIntOr(floors, DEFAULT_FLOORS))));
+        onCreated?.();
+      }}
+    >
+      <Field label="Layout name">
+        <Input value={name} onChange={(e) => setName(e.target.value)} aria-label="Layout name" />
+      </Field>
+      <div className="flex flex-wrap gap-3">
+        {num(w, setW, 'Width (cells)')}
+        {num(h, setH, 'Height (cells)')}
+        {num(floors, setFloors, 'Floors per new block', MAX_FLOORS)}
+      </div>
+      <p className="-mt-1 text-xs text-slate-500">
+        Every block you draw gets this many floors (shelf levels). You can still add or remove floors per block, and change it later under Layout.
+      </p>
+      <Button type="submit" variant="primary">
+        {submitLabel}
+      </Button>
+    </form>
+  );
+}
+
+function NewLayoutDialog({ onClose }: { onClose: () => void }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 sm:items-center sm:p-4" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="New layout"
+        onClick={(e) => e.stopPropagation()}
+        className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-2xl bg-white p-4 shadow-2xl sm:rounded-2xl"
+      >
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-lg font-bold">New layout</h2>
+          <button type="button" aria-label="Close" onClick={onClose} className="rounded-lg px-2 py-1 text-xl text-slate-500 hover:bg-slate-100">
+            ✕
+          </button>
+        </div>
+        <NewLayoutForm submitLabel="Create layout" onCreated={onClose} />
+      </div>
+    </div>
+  );
+}
+
+function Welcome() {
+  const loadSample = useStore((s) => s.loadSample);
   return (
     <div className="mx-auto max-w-3xl p-4 sm:p-6">
       <h1 className="mb-1 text-2xl font-bold">Set up your warehouse</h1>
@@ -53,22 +118,7 @@ function Welcome() {
       </p>
       <div className="grid gap-4 md:grid-cols-2">
         <Card title="Start with a blank layout">
-          <div className="flex flex-col gap-3">
-            <Field label="Layout name">
-              <Input value={name} onChange={(e) => setName(e.target.value)} />
-            </Field>
-            <div className="flex gap-3">
-              <Field label="Width (cells)">
-                <Input inputMode="numeric" value={w} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setW(e.target.value.replace(/[^\d]/g, ''))} className="w-24" />
-              </Field>
-              <Field label="Height (cells)">
-                <Input inputMode="numeric" value={h} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setH(e.target.value.replace(/[^\d]/g, ''))} className="w-24" />
-              </Field>
-            </div>
-            <Button variant="primary" onClick={() => createWarehouse(name, parseIntOr(w, 24), parseIntOr(h, 16))}>
-              Create blank warehouse
-            </Button>
-          </div>
+          <NewLayoutForm submitLabel="Create blank warehouse" />
         </Card>
         <Card title="Explore with sample data">
           <p className="mb-4 text-sm text-slate-600">
@@ -230,7 +280,7 @@ function Editor({ warehouse }: { warehouse: Warehouse }) {
       if (res.error) toast(res.error, 'error');
       else {
         select(res.block!.id);
-        toast(`Block ${res.block!.code} added with 3 floors.`, 'success');
+        toast(`Block ${res.block!.code} added with ${res.block!.floors.length} floor${res.block!.floors.length === 1 ? '' : 's'}.`, 'success');
       }
     } else if (d.kind === 'move-block') {
       select(d.block.id);
@@ -365,6 +415,7 @@ function LayoutBar({ warehouse }: { warehouse: Warehouse }) {
   const [wText, setW] = useState(String(warehouse.width));
   const [hText, setH] = useState(String(warehouse.height));
   const [name, setName] = useState(warehouse.name);
+  const [newOpen, setNewOpen] = useState(false);
   const w = parseIntOr(wText, warehouse.width);
   const h = parseIntOr(hText, warehouse.height);
   const dirtySize = w !== warehouse.width || h !== warehouse.height;
@@ -412,15 +463,27 @@ function LayoutBar({ warehouse }: { warehouse: Warehouse }) {
       >
         Resize grid
       </Button>
+      <Field label="Floors per new block">
+        <NumberInput
+          aria-label="Floors per new block"
+          min={1}
+          max={MAX_FLOORS}
+          value={defaultFloorsOf(warehouse)}
+          onCommit={(n) => {
+            const err = store().setDefaultFloors(warehouse.id, n);
+            if (err) toast(err, 'error');
+            else toast(`New blocks will get ${n} floor${n === 1 ? '' : 's'}.`, 'success');
+          }}
+          className="w-20"
+        />
+      </Field>
       <div className="ml-auto flex gap-2">
         <Button
-          onClick={() => {
-            const n = prompt('Name of the new layout', 'New warehouse');
-            if (n) store().createWarehouse(n, 24, 16);
-          }}
+          onClick={() => setNewOpen(true)}
         >
           New layout
         </Button>
+        {newOpen && <NewLayoutDialog onClose={() => setNewOpen(false)} />}
         <Button
           variant="danger"
           onClick={() => {

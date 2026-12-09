@@ -49,6 +49,7 @@ After changing web code, always run `npm run build && npx cap sync android` befo
    - *Set entrance* / *Set exit*: any number of each; pick which to use per route.
    - The map always fits the screen: **pinch with two fingers** (or scroll the mouse wheel) to zoom, drag with two fingers — or drag empty floor with *Select / Move* — to move around; *Fit* resets the view.
    - The **units button** in the map's top-left corner shows the total stock of the layout; tap it for every product with its blocks/floors and quantities (by product or by block).
+   - *Floors per new block* (chosen when creating a layout, changeable under *Layout*) sets how many floors each newly drawn block gets (default 3).
    - Resize the grid (under *Layout* on phones) and keep several layouts (switch in the header). On phones the block panel opens as a bottom sheet.
    - Block states: empty (dashed), has products (blue), selected (indigo outline), on route (amber), current destination (green, pulsing), completed (light green).
 2. **Block panel** — floors table with location codes (`A-F1`, `A-F2`…). For a product with units per pack (e.g. 12) stock is entered as packs + loose pieces and stored as the total in units: 56 packs + 6 = 678, 100 packs = 1200. Packs are also shown in the stock totals and in Worker Mode. Add/remove/rename floors, assign existing or new products to a floor with a quantity, edit quantities inline, remove products, search within the block.

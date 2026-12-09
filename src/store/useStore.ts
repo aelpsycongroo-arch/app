@@ -3,7 +3,7 @@ import { MAX_PACK_SIZE } from '../domain/packs';
 import { applyChange, loadAll, replaceAll, type Change, type Snapshot, type StoreName } from '../db/db';
 import { blockContains, inBounds, validateBlockRect } from '../domain/grid';
 import { cellKey, newId, nextBlockCode } from '../domain/ids';
-import { createEmptyWarehouse, createSampleData, makeFloors } from '../domain/sample';
+import { MAX_FLOORS, createEmptyWarehouse, createSampleData, defaultFloorsOf, makeFloors } from '../domain/sample';
 import type {
   AccessPoint,
   AccessPointKind,
@@ -90,7 +90,9 @@ export interface AppState {
   updateSettings(patch: Partial<Omit<Settings, 'id'>>): void;
 
   loadSample(): string;
-  createWarehouse(name: string, width: number, height: number): string;
+  createWarehouse(name: string, width: number, height: number, defaultFloors?: number): string;
+  /** Floors that new blocks in this layout get (existing blocks are unchanged). */
+  setDefaultFloors(id: string, floors: number): Result;
   renameWarehouse(id: string, name: string): void;
   resizeWarehouse(id: string, width: number, height: number): Result;
   deleteWarehouse(id: string): void;
@@ -213,12 +215,20 @@ export const useStore = create<AppState>()((set, get) => {
       return data.warehouse.id;
     },
 
-    createWarehouse(name, width, height) {
-      const w = createEmptyWarehouse(name.trim() || 'Warehouse', clampGrid(width), clampGrid(height));
+    createWarehouse(name, width, height, defaultFloors) {
+      const w = {
+        ...createEmptyWarehouse(name.trim() || 'Warehouse', clampGrid(width), clampGrid(height)),
+        defaultFloors: defaultFloorsOf({ defaultFloors }),
+      };
       set({ warehouses: [...get().warehouses, w] });
       put('warehouses', w);
       get().updateSettings({ activeWarehouseId: w.id });
       return w.id;
+    },
+
+    setDefaultFloors(id, floors) {
+      if (!Number.isInteger(floors) || floors < 1 || floors > MAX_FLOORS) return `Floors per block must be 1–${MAX_FLOORS}.`;
+      return touchWarehouse(id, (w) => ({ ...w, defaultFloors: floors }));
     },
 
     renameWarehouse(id, name) {
@@ -324,7 +334,7 @@ export const useStore = create<AppState>()((set, get) => {
         warehouseId,
         code: nextBlockCode(others.map((b) => b.code)),
         ...rect,
-        floors: makeFloors(3),
+        floors: makeFloors(defaultFloorsOf(w)),
       };
       set({ blocks: [...get().blocks, block] });
       put('blocks', block);
