@@ -1,3 +1,4 @@
+import { formatPacks, packSizeOf } from '../domain/packs';
 import { useMemo } from 'react';
 import { Blueprint, BlueprintLegend, type BlueprintPath } from '../components/Blueprint';
 import { Badge, Button, Card, EmptyState, cx } from '../components/ui';
@@ -241,6 +242,7 @@ function PickingView({ session }: { session: PickSession }) {
 }
 
 function PickRow({ pick, status, onSet }: { pick: StopPick; status: PickStatus; onSet: (s: PickStatus) => void }) {
+  const packSize = useStore((s) => packSizeOf(s.products.find((p) => p.id === pick.productId)));
   return (
     <li
       className={cx('flex flex-wrap items-center gap-4 px-5 py-4', status === 'collected' && 'bg-emerald-50', status === 'skipped' && 'bg-amber-50')}
@@ -261,6 +263,7 @@ function PickRow({ pick, status, onSet }: { pick: StopPick; status: PickStatus; 
       <div className="text-right">
         <div className="text-xs uppercase text-slate-500">Collect</div>
         <div className="text-3xl font-extrabold tabular-nums">{pick.quantity}</div>
+        {packSize > 1 && <div className="text-sm font-semibold text-indigo-700">{formatPacks(pick.quantity, packSize)}</div>}
       </div>
       <div className="flex gap-2">
         {status === 'collected' ? (

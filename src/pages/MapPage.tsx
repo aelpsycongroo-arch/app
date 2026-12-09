@@ -3,6 +3,7 @@ import { BlockPanel, deleteBlockWithConfirm } from '../components/BlockPanel';
 import { Blueprint, BlueprintLegend } from '../components/Blueprint';
 import { StockSummaryButton } from '../components/StockSummary';
 import { ZoomPan } from '../components/ZoomPan';
+import { useSheetKeyboard } from '../components/useSheetKeyboard';
 import { Badge, Button, Card, Field, Input, Select, cx, parseIntOr } from '../components/ui';
 import { blockContains, validateBlockRect } from '../domain/grid';
 import type { AccessPoint, Block, GridPoint, Warehouse } from '../domain/types';
@@ -97,6 +98,8 @@ function Editor({ warehouse }: { warehouse: Warehouse }) {
   const [ghost, setGhost] = useState<{ x: number; y: number; w: number; h: number; valid: boolean } | null>(null);
   const [showLayout, setShowLayout] = useState(false);
   const drag = useRef<Drag | null>(null);
+  const sheetRef = useRef<HTMLElement>(null);
+  const sheetStyle = useSheetKeyboard(sheetRef, !!(selectedBlockId || selectedPointId));
 
   const selectedBlock = blocks.find((b) => b.id === selectedBlockId) ?? null;
   const selectedPoint = warehouse.points.find((p) => p.id === selectedPointId) ?? null;
@@ -336,6 +339,8 @@ function Editor({ warehouse }: { warehouse: Warehouse }) {
         </div>
       </div>
       <aside
+        ref={sheetRef}
+        style={sheetStyle}
         className={cx(
           'w-full shrink-0 overflow-y-auto border-slate-200 bg-white lg:static lg:max-h-none lg:w-[440px] lg:rounded-none lg:border-l lg:shadow-none',
           panelOpen && 'fixed inset-x-0 bottom-0 z-30 max-h-[62dvh] rounded-t-2xl border-t shadow-[0_-10px_40px_rgba(15,23,42,0.25)]',

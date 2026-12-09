@@ -1,12 +1,13 @@
 import { Fragment, useMemo, useState } from 'react';
-import { QtyInput } from '../components/BlockPanel';
+import { PackQtyInput } from '../components/BlockPanel';
 import { Badge, Button, Card, EmptyState, Field, Input, Select } from '../components/ui';
 import { floorLabel, locationCode, sortFloors } from '../domain/location';
+import { formatPacks, packSizeOf, packTotal } from '../domain/packs';
 import type { Block, Floor, InventoryRecord, Product } from '../domain/types';
 import { useActiveWarehouse, useStore } from '../store/useStore';
 import { useUi } from '../store/ui';
 
-const EMPTY = { sku: '', barcode: '', name: '', category: '' };
+const EMPTY = { sku: '', barcode: '', name: '', category: '', packSize: 1 };
 
 export function ProductsPage() {
   const warehouse = useActiveWarehouse();
@@ -19,6 +20,11 @@ export function ProductsPage() {
   const [category, setCategory] = useState('');
   const [editing, setEditing] = useState<(Omit<Product, 'id'> & { id?: string }) | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [packText, setPackText] = useState('1');
+  const startEdit = (p: Omit<Product, 'id'> & { id?: string }) => {
+    setEditing({ ...p });
+    setPackText(String(packSizeOf(p)));
+  };
 
   const blocks = useMemo(() => allBlocks.filter((b) => b.warehouseId === warehouse?.id), [allBlocks, warehouse?.id]);
   const categories = [...new Set(products.map((p) => p.category).filter(Boolean))].sort();
@@ -39,7 +45,8 @@ export function ProductsPage() {
 
   const save = () => {
     if (!editing) return;
-    const res = store().saveProduct(editing);
+    const packSize = Number(packText || 1);
+    const res = store().saveProduct({ ...editing, packSize: packSize || 1 });
     if (res.error) return toast(res.error, 'error');
     toast(`Saved ${res.product!.sku}.`, 'success');
     if (!editing.id) setExpanded(res.product!.id);
@@ -63,7 +70,7 @@ export function ProductsPage() {
               <option key={c}>{c}</option>
             ))}
           </Select>
-          <Button variant="primary" onClick={() => setEditing({ ...EMPTY })}>
+          <Button variant="primary" onClick={() => startEdit({ ...EMPTY })}>
             + Add product
           </Button>
         </div>
@@ -95,6 +102,20 @@ export function ProductsPage() {
                 ))}
               </datalist>
             </Field>
+            <Field label="Units per pack">
+              <Input
+                type="text"
+                inputMode="numeric"
+                value={packText}
+                onFocus={(e) => e.currentTarget.select()}
+                onChange={(e) => setPackText(e.target.value.replace(/[^\d]/g, '').slice(0, 6))}
+                className="w-28"
+                aria-label="Units per pack"
+              />
+            </Field>
+            <p className="w-full text-xs text-slate-500 sm:order-last">
+              Units per pack: how many pieces are in one pack/box (e.g. 12). Then stock can be entered as packs + loose pieces — 56 packs and 6 pieces = 678. Use 1 if the product is not packed.
+            </p>
             <Button type="submit" variant="primary">
               Save product
             </Button>
@@ -130,9 +151,15 @@ export function ProductsPage() {
                         {p.sku}
                         {p.barcode && <div className="text-slate-400">{p.barcode}</div>}
                       </td>
-                      <td className="px-3 py-2 font-medium">{p.name}</td>
+                      <td className="px-3 py-2 font-medium">
+                        {p.name}
+                        {packSizeOf(p) > 1 && <div className="text-xs font-normal text-slate-500">{packSizeOf(p)} per pack</div>}
+                      </td>
                       <td className="px-3 py-2 text-slate-600">{p.category}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">{total}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">
+                        {total}
+                        {packSizeOf(p) > 1 && <div className="whitespace-nowrap text-xs text-slate-500">{formatPacks(total, packSizeOf(p))}</div>}
+                      </td>
                       <td className="px-3 py-2">
                         <div className="flex flex-wrap gap-1">
                           {locs.length === 0 ? (
@@ -141,6 +168,7 @@ export function ProductsPage() {
                             locs.map((l) => (
                               <Badge key={l.record.id} tone="indigo" className="font-mono">
                                 {l.code} × {l.record.quantity}
+                                {packSizeOf(p) > 1 && ` (${formatPacks(l.record.quantity, packSizeOf(p))})`}
                               </Badge>
                             ))
                           )}
@@ -150,7 +178,7 @@ export function ProductsPage() {
                         <Button size="sm" variant={open ? 'primary' : 'secondary'} onClick={() => setExpanded(open ? null : p.id)}>
                           Locations
                         </Button>{' '}
-                        <Button size="sm" variant="ghost" onClick={() => setEditing({ ...p })}>
+                        <Button size="sm" variant="ghost" onClick={() => startEdit(p)}>
                           Edit
                         </Button>{' '}
                         <Button
@@ -166,7 +194,7 @@ export function ProductsPage() {
                     {open && (
                       <tr className="bg-slate-50">
                         <td colSpan={6} className="px-6 py-3">
-                          <LocationEditor productId={p.id} locs={locs} />
+                          <LocationEditor productId={p.id} packSize={packSizeOf(p)} locs={locs} />
                         </td>
                       </tr>
                     )}
@@ -184,9 +212,11 @@ export function ProductsPage() {
 
 function LocationEditor({
   productId,
+  packSize,
   locs,
 }: {
   productId: string;
+  packSize: number;
   locs: { record: InventoryRecord; code: string; block?: Block; floor?: Floor }[];
 }) {
   const warehouse = useActiveWarehouse();
@@ -199,6 +229,7 @@ function LocationEditor({
   const [blockId, setBlockId] = useState('');
   const [floorId, setFloorId] = useState('');
   const [qty, setQty] = useState('1');
+  const [packs, setPacks] = useState('0');
   const block = blocks.find((b) => b.id === blockId);
 
   return (
@@ -206,14 +237,15 @@ function LocationEditor({
       {locs.length > 0 && (
         <ul className="flex flex-col gap-1.5">
           {locs.map((l) => (
-            <li key={l.record.id} className="flex items-center gap-3">
+            <li key={l.record.id} className="flex flex-wrap items-center gap-3">
               <Badge tone="indigo" className="w-16 justify-center font-mono">
                 {l.code}
               </Badge>
               <span className="w-56 text-slate-600">
                 Block {l.block?.code} · {l.floor ? floorLabel(l.floor) : '?'}
               </span>
-              <QtyInput
+              <PackQtyInput
+                packSize={packSize}
                 value={l.record.quantity}
                 label={`Quantity at ${l.code}`}
                 onCommit={(q) => {
@@ -235,11 +267,12 @@ function LocationEditor({
           className="flex flex-wrap items-end gap-2"
           onSubmit={(e) => {
             e.preventDefault();
-            const err = store().assignStock(productId, blockId, floorId, Number(qty));
+            const err = store().assignStock(productId, blockId, floorId, packTotal(Number(packs || 0), Number(qty || 0), packSize));
             if (err) toast(err, 'error');
             else {
               toast('Location assigned.', 'success');
               setQty('1');
+              setPacks('0');
             }
           }}
         >
@@ -270,9 +303,33 @@ function LocationEditor({
                 ))}
             </Select>
           </Field>
-          <Field label="Quantity">
-            <Input type="number" min={0} value={qty} onChange={(e) => setQty(e.target.value)} className="w-24" aria-label="Location quantity" />
+          {packSize > 1 && (
+            <Field label={`Packs (×${packSize})`}>
+              <Input
+                inputMode="numeric"
+                value={packs}
+                onFocus={(e) => e.currentTarget.select()}
+                onChange={(e) => setPacks(e.target.value.replace(/[^\d]/g, ''))}
+                className="w-20"
+                aria-label="Location packs"
+              />
+            </Field>
+          )}
+          <Field label={packSize > 1 ? 'Loose units' : 'Quantity'}>
+            <Input
+              inputMode="numeric"
+              value={qty}
+              onFocus={(e) => e.currentTarget.select()}
+              onChange={(e) => setQty(e.target.value.replace(/[^\d]/g, ''))}
+              className="w-24"
+              aria-label="Location quantity"
+            />
           </Field>
+          {packSize > 1 && (
+            <span className="pb-1.5 text-sm">
+              = <strong>{packTotal(Number(packs || 0), Number(qty || 0), packSize)}</strong> units
+            </span>
+          )}
           <Button type="submit" variant="primary" disabled={!block || !floorId}>
             Add location
           </Button>

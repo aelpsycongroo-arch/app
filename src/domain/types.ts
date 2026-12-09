@@ -49,6 +49,8 @@ export interface Product {
   barcode: string;
   name: string;
   category: string;
+  /** Units in one pack (inner pack / case). Missing or 1 = counted in single units only. */
+  packSize?: number;
 }
 
 /** Stock of one product at one exact storage location (block + floor). */

@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { MAX_PACK_SIZE } from '../domain/packs';
 import { applyChange, loadAll, replaceAll, type Change, type Snapshot, type StoreName } from '../db/db';
 import { blockContains, inBounds, validateBlockRect } from '../domain/grid';
 import { cellKey, newId, nextBlockCode } from '../domain/ids';
@@ -386,12 +387,17 @@ export const useStore = create<AppState>()((set, get) => {
       if (!name) return { error: 'Product name is required.' };
       const dup = get().products.find((p) => p.id !== input.id && norm(p.sku) === norm(sku));
       if (dup) return { error: `SKU ${sku} already belongs to "${dup.name}".` };
+      const packSize = input.packSize ?? 1;
+      if (!Number.isInteger(packSize) || packSize < 1 || packSize > MAX_PACK_SIZE) {
+        return { error: `Units per pack must be a whole number from 1 to ${MAX_PACK_SIZE}.` };
+      }
       const product: Product = {
         id: input.id ?? newId(),
         sku,
         barcode: input.barcode.trim(),
         name,
         category: input.category.trim(),
+        ...(packSize > 1 ? { packSize } : {}),
       };
       const exists = get().products.some((p) => p.id === product.id);
       set({ products: exists ? get().products.map((p) => (p.id === product.id ? product : p)) : [...get().products, product] });

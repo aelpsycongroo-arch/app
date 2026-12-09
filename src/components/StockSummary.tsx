@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { floorLabel, locationCode, sortFloors } from '../domain/location';
+import { formatPacks, packSizeOf } from '../domain/packs';
 import type { Block, Warehouse } from '../domain/types';
 import { useStore } from '../store/useStore';
 import { Badge, Input, cx } from './ui';
@@ -16,6 +17,7 @@ interface ProductRow {
   sku: string;
   name: string;
   category: string;
+  packSize: number;
   total: number;
   locations: Loc[];
 }
@@ -23,7 +25,7 @@ interface ProductRow {
 interface BlockRow {
   block: Block;
   total: number;
-  floors: { code: string; name: string; items: { sku: string; name: string; quantity: number }[] }[];
+  floors: { code: string; name: string; items: { sku: string; name: string; quantity: number; packSize: number }[] }[];
 }
 
 const byCode = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
@@ -43,7 +45,7 @@ export function useStockSummary(warehouse: Warehouse, blocks: Block[]) {
       const f = b.floors.find((x) => x.id === r.floorId);
       if (!p || !f) continue;
       let row = prodRows.get(p.id);
-      if (!row) prodRows.set(p.id, (row = { id: p.id, sku: p.sku, name: p.name, category: p.category, total: 0, locations: [] }));
+      if (!row) prodRows.set(p.id, (row = { id: p.id, sku: p.sku, name: p.name, category: p.category, packSize: packSizeOf(p), total: 0, locations: [] }));
       row.total += r.quantity;
       row.locations.push({ blockId: b.id, code: locationCode(b, f), floorName: floorLabel(f), quantity: r.quantity });
     }
@@ -59,7 +61,7 @@ export function useStockSummary(warehouse: Warehouse, blocks: Block[]) {
             .filter((r) => r.blockId === b.id && r.floorId === f.id)
             .map((r) => {
               const p = productById.get(r.productId);
-              return { sku: p?.sku ?? '?', name: p?.name ?? 'Unknown product', quantity: r.quantity };
+              return { sku: p?.sku ?? '?', name: p?.name ?? 'Unknown product', quantity: r.quantity, packSize: packSizeOf(p) };
             })
             .sort((x, y) => byCode(x.sku, y.sku));
           return { code: locationCode(b, f), name: floorLabel(f), items };
@@ -222,7 +224,10 @@ function StockSummaryDialog({
                           {p.category && ` · ${p.category}`} · {p.locations.length} location{p.locations.length === 1 ? '' : 's'}
                         </span>
                       </span>
-                      <span className="text-right text-base font-bold tabular-nums">{p.total.toLocaleString()}</span>
+                      <span className="text-right">
+                        <span className="block text-base font-bold tabular-nums">{p.total.toLocaleString()}</span>
+                        {p.packSize > 1 && <span className="block whitespace-nowrap text-[11px] text-slate-500">{formatPacks(p.total, p.packSize)}</span>}
+                      </span>
                     </button>
                     {open && (
                       <ul className="mb-2 ml-10 mr-4 overflow-hidden rounded-lg border border-slate-200">
@@ -232,7 +237,10 @@ function StockSummaryDialog({
                               {l.code}
                             </Badge>
                             <span className="flex-1 truncate text-slate-500">{l.floorName}</span>
-                            <span className="font-semibold tabular-nums">{l.quantity.toLocaleString()}</span>
+                            <span className="text-right">
+                              <span className="font-semibold tabular-nums">{l.quantity.toLocaleString()}</span>
+                              {p.packSize > 1 && <span className="ml-1 text-[11px] text-slate-500">({formatPacks(l.quantity, p.packSize)})</span>}
+                            </span>
                             {onPickBlock && (
                               <button type="button" onClick={() => onPickBlock(l.blockId)} className="rounded px-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-50">
                                 Show
@@ -276,7 +284,10 @@ function StockSummaryDialog({
                               <span className="min-w-0 flex-1 truncate">
                                 {i.name} <span className="text-xs text-slate-400">{i.sku}</span>
                               </span>
-                              <span className="font-semibold tabular-nums">{i.quantity.toLocaleString()}</span>
+                              <span className="text-right">
+                                <span className="font-semibold tabular-nums">{i.quantity.toLocaleString()}</span>
+                                {i.packSize > 1 && <span className="ml-1 text-[11px] text-slate-500">({formatPacks(i.quantity, i.packSize)})</span>}
+                              </span>
                             </div>
                           ))}
                         </div>
