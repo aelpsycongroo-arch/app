@@ -66,4 +66,21 @@ describe('store persistence (IndexedDB)', () => {
     expect(useStore.getState().products).toHaveLength(15);
     expect(useStore.getState().warehouses).toHaveLength(2);
   });
+
+  it('imports products by SKU without touching existing products or stock', async () => {
+    const { product } = useStore.getState().saveProduct({ sku: '111', barcode: '', name: 'Old name', category: '' });
+    const res = useStore.getState().importProducts([
+      { sku: '111', name: 'New name' },
+      { sku: '8809260947153', name: 'Cheese Ball 42g' },
+      { sku: '8809260947153', name: 'Duplicate' },
+      { sku: '', name: 'No SKU' },
+    ]);
+    expect(res).toEqual({ added: 1, existing: 2, invalid: 1 });
+    await flush();
+    useStore.setState({ products: [], loaded: false });
+    await useStore.getState().init();
+    const products = useStore.getState().products;
+    expect(products.find((p) => p.id === product!.id)?.name).toBe('Old name');
+    expect(products.find((p) => p.sku === '8809260947153')?.name).toBe('Cheese Ball 42g');
+  });
 });

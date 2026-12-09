@@ -109,6 +109,8 @@ export interface AppState {
 
   saveProduct(p: Omit<Product, 'id'> & { id?: string }): { product?: Product; error?: string };
   deleteProduct(id: string): void;
+  /** Add products by SKU from a list; existing SKUs (and their stock) are left untouched. */
+  importProducts(items: { sku: string; name: string; barcode?: string; category?: string }[]): { added: number; existing: number; invalid: number };
   assignStock(productId: string, blockId: string, floorId: string, quantity: number): Result;
   setStockQuantity(inventoryId: string, quantity: number): Result;
   removeStock(inventoryId: string): void;
@@ -378,6 +380,32 @@ export const useStore = create<AppState>()((set, get) => {
       const b = get().blocks.find((x) => x.id === blockId);
       if (!b) return;
       writeBlock({ ...b, floors: b.floors.map((f) => (f.id === floorId ? { ...f, name: name.trim() || `Floor ${f.level}` } : f)) });
+    },
+
+    importProducts(items) {
+      const known = new Set(get().products.map((p) => norm(p.sku)));
+      const added: Product[] = [];
+      let existing = 0;
+      let invalid = 0;
+      for (const it of items) {
+        const sku = String(it.sku ?? '').trim();
+        const name = String(it.name ?? '').trim().replace(/\s+/g, ' ');
+        if (!sku || !name) {
+          invalid++;
+          continue;
+        }
+        if (known.has(norm(sku))) {
+          existing++;
+          continue;
+        }
+        known.add(norm(sku));
+        added.push({ id: newId(), sku, name, barcode: String(it.barcode ?? '').trim(), category: String(it.category ?? '').trim() });
+      }
+      if (added.length) {
+        set({ products: [...get().products, ...added] });
+        for (const p of added) put('products', p);
+      }
+      return { added: added.length, existing, invalid };
     },
 
     saveProduct(input) {

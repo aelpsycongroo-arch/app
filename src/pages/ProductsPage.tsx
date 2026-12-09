@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useMemo, useRef, useState } from 'react';
 import { PackQtyInput } from '../components/BlockPanel';
 import { Badge, Button, Card, EmptyState, Field, Input, Select } from '../components/ui';
 import { floorLabel, locationCode, sortFloors } from '../domain/location';
@@ -21,6 +21,25 @@ export function ProductsPage() {
   const [editing, setEditing] = useState<(Omit<Product, 'id'> & { id?: string }) | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [packText, setPackText] = useState('1');
+  const importRef = useRef<HTMLInputElement>(null);
+
+  const importJson = async (file: File) => {
+    try {
+      const data = JSON.parse(await file.text());
+      const list = Array.isArray(data) ? data : data?.products;
+      if (!Array.isArray(list)) throw new Error('The file has no "products" list.');
+      const res = store().importProducts(list);
+      toast(
+        `Imported ${res.added} new product(s)` +
+          (res.existing ? `, ${res.existing} already existed` : '') +
+          (res.invalid ? `, ${res.invalid} skipped (no SKU or name)` : '') +
+          '.',
+        res.added ? 'success' : 'info',
+      );
+    } catch (e) {
+      toast(`Could not import products: ${e instanceof Error ? e.message : e}`, 'error');
+    }
+  };
   const startEdit = (p: Omit<Product, 'id'> & { id?: string }) => {
     setEditing({ ...p });
     setPackText(String(packSizeOf(p)));
@@ -70,6 +89,19 @@ export function ProductsPage() {
               <option key={c}>{c}</option>
             ))}
           </Select>
+          <Button onClick={() => importRef.current?.click()}>Import products (.json)</Button>
+          <input
+            ref={importRef}
+            type="file"
+            accept=".json,application/json"
+            className="hidden"
+            aria-label="Import products file"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = '';
+              if (f) void importJson(f);
+            }}
+          />
           <Button variant="primary" onClick={() => startEdit({ ...EMPTY })}>
             + Add product
           </Button>
