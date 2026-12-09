@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { cx } from './components/ui';
 import { ImportPage } from './pages/ImportPage';
 import { MapPage } from './pages/MapPage';
@@ -19,6 +19,18 @@ export default function App() {
   const navigate = useUi((s) => s.navigate);
   const toasts = useUi((s) => s.toasts);
   const activeSessions = useStore((s) => s.sessions.filter((x) => x.status === 'active').length);
+  const headerRef = useRef<HTMLElement>(null);
+
+  // Publish the header height so full-screen pages (the map editor) can fit below it.
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!el) return;
+    const set = () => document.documentElement.style.setProperty('--header-h', `${el.offsetHeight}px`);
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(el);
+    return () => ro.disconnect();
+  });
 
   useEffect(() => {
     useStore.getState().init().catch((e) => useUi.getState().toast(`Could not open local database: ${e}`, 'error'));
@@ -28,13 +40,16 @@ export default function App() {
 
   return (
     <div className="flex min-h-screen flex-col">
-      <header className="sticky top-0 z-20 border-b border-slate-800 bg-slate-900 text-slate-100">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2">
-          <div className="flex items-center gap-2 font-semibold">
-            <img src="/favicon.svg" alt="" className="h-6 w-6" />
-            Warehouse Blueprint
+      <header ref={headerRef} className="sticky top-0 z-20 border-b border-slate-800 bg-slate-900 text-slate-100">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-3 py-2 lg:px-4">
+          <div className="flex min-w-0 items-center gap-2 font-semibold">
+            <img src="/favicon.svg" alt="" className="h-7 w-7 rounded-lg" />
+            <span className="truncate">Warehouse Blueprint</span>
           </div>
-          <nav className="flex flex-wrap gap-1" aria-label="Main">
+          <nav
+            className="order-last -mx-3 flex w-[calc(100%+1.5rem)] gap-1 overflow-x-auto px-3 [scrollbar-width:none] lg:order-none lg:mx-0 lg:w-auto lg:flex-wrap lg:px-0"
+            aria-label="Main"
+          >
             {PAGES.map((p) => (
               <button
                 key={p.id}
@@ -42,7 +57,7 @@ export default function App() {
                 onClick={() => navigate(p.id)}
                 aria-current={page === p.id ? 'page' : undefined}
                 className={cx(
-                  'rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
+                  'shrink-0 whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
                   page === p.id ? 'bg-white text-slate-900' : 'text-slate-300 hover:bg-slate-800 hover:text-white',
                 )}
               >
@@ -53,13 +68,13 @@ export default function App() {
               </button>
             ))}
           </nav>
-          <div className="ml-auto flex items-center gap-3 text-sm">
+          <div className="ml-auto flex min-w-0 items-center gap-3 text-sm">
             {warehouses.length > 0 && (
               <label className="flex items-center gap-2 text-slate-300">
                 <span className="hidden sm:inline">Layout</span>
                 <select
                   aria-label="Active warehouse layout"
-                  className="rounded-md border border-slate-700 bg-slate-800 px-2 py-1 text-slate-100"
+                  className="max-w-[9rem] rounded-md border border-slate-700 bg-slate-800 px-2 py-1 text-slate-100 sm:max-w-none"
                   value={active?.id ?? ''}
                   onChange={(e) => updateSettings({ activeWarehouseId: e.target.value })}
                 >
@@ -73,9 +88,16 @@ export default function App() {
             )}
             <span
               data-testid="save-state"
-              className={cx('text-xs', saveState === 'error' ? 'text-red-400' : saveState === 'saving' ? 'text-amber-300' : 'text-emerald-400')}
+              title={saveState === 'error' ? 'Save failed' : saveState === 'saving' ? 'Saving…' : 'All changes saved'}
+              className={cx(
+                'flex items-center gap-1.5 text-xs',
+                saveState === 'error' ? 'text-red-400' : saveState === 'saving' ? 'text-amber-300' : 'text-emerald-400',
+              )}
             >
-              {saveState === 'error' ? 'Save failed' : saveState === 'saving' ? 'Saving…' : 'All changes saved'}
+              <span className="h-2 w-2 shrink-0 rounded-full bg-current" />
+              <span className={saveState === 'error' ? '' : 'hidden sm:inline'}>
+                {saveState === 'error' ? 'Save failed' : saveState === 'saving' ? 'Saving…' : 'All changes saved'}
+              </span>
             </span>
           </div>
         </div>

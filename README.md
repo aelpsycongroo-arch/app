@@ -38,7 +38,7 @@ npx cap sync android
 cd android && ./gradlew assembleDebug   # → android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-After changing web code, always run `npm run build && npx cap sync android` before building the APK. The app icon is generated from `assets/` with `npx @capacitor/assets generate --android`.
+After changing web code, always run `npm run build && npx cap sync android` before building the APK. The launcher icon (adaptive, with an Android 13 themed/monochrome layer) and splash screens are committed PNGs in `android/app/src/main/res`; `assets/` holds the source images.
 
 ## Workflow
 
@@ -47,7 +47,9 @@ After changing web code, always run `npm run build && npx cap sync android` befo
    - *Select / Move*: click a block to open its side panel; drag blocks or entrance/exit markers to move them. Overlaps, walls and out-of-bounds moves are rejected.
    - *Add aisle*, *Wall / obstacle*, *Erase*: paint cells. Walls and blocks are never walked through.
    - *Set entrance* / *Set exit*: any number of each; pick which to use per route.
-   - Resize the grid, zoom, and keep several layouts (switch in the header).
+   - The map always fits the screen: **pinch with two fingers** (or scroll the mouse wheel) to zoom, drag with two fingers — or drag empty floor with *Select / Move* — to move around; *Fit* resets the view.
+   - The **units button** in the map's top-left corner shows the total stock of the layout; tap it for every product with its blocks/floors and quantities (by product or by block).
+   - Resize the grid (under *Layout* on phones) and keep several layouts (switch in the header). On phones the block panel opens as a bottom sheet.
    - Block states: empty (dashed), has products (blue), selected (indigo outline), on route (amber), current destination (green, pulsing), completed (light green).
 2. **Block panel** — floors table with location codes (`A-F1`, `A-F2`…). Add/remove/rename floors, assign existing or new products to a floor with a quantity, edit quantities inline, remove products, search within the block.
 3. **Products** — catalogue (SKU, barcode, name, category) with total stock and every location. A product can have stock on several floors/blocks; each is a separate inventory record.

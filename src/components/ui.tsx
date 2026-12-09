@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from 'react';
+import { useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
 
@@ -47,6 +47,68 @@ export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElem
       {...props}
     />
   );
+}
+
+/**
+ * Whole-number input that keeps what is typed as text, so clearing it does not turn into "0"
+ * (and typing then into "01"). The value is committed on blur or Enter; empty or invalid input
+ * reverts to the last good value. Focusing selects the number so typing replaces it.
+ */
+export function NumberInput({
+  value,
+  onCommit,
+  min,
+  max,
+  className,
+  ...props
+}: Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type' | 'min' | 'max'> & {
+  value: number;
+  onCommit: (n: number) => void;
+  min?: number;
+  max?: number;
+}) {
+  const [text, setText] = useState(String(value));
+  const [prev, setPrev] = useState(value);
+  if (prev !== value) {
+    setPrev(value);
+    setText(String(value));
+  }
+  const commit = () => {
+    const t = text.trim();
+    const n = Number(t);
+    if (!t || !Number.isInteger(n) || (min !== undefined && n < min) || (max !== undefined && n > max)) {
+      setText(String(value));
+      return;
+    }
+    setText(String(n));
+    if (n !== value) onCommit(n);
+  };
+  return (
+    <Input
+      type="text"
+      inputMode="numeric"
+      autoComplete="off"
+      value={text}
+      onChange={(e) => setText(e.target.value.replace(/[^\d-]/g, ''))}
+      onFocus={(e) => e.currentTarget.select()}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+        if (e.key === 'Escape') {
+          setText(String(value));
+          (e.target as HTMLInputElement).blur();
+        }
+      }}
+      className={className}
+      {...props}
+    />
+  );
+}
+
+/** Whole-number text field for forms: holds its text as typed; parse with `parseIntOr`. */
+export function parseIntOr(text: string, fallback: number) {
+  const n = Number(text.trim());
+  return text.trim() && Number.isInteger(n) ? n : fallback;
 }
 
 export function Select({ className, children, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {

@@ -3,7 +3,7 @@ import { floorLabel, locationCode, sortFloors } from '../domain/location';
 import type { Block, Floor, InventoryRecord, Product } from '../domain/types';
 import { useStore } from '../store/useStore';
 import { useUi } from '../store/ui';
-import { Badge, Button, Field, Input } from './ui';
+import { Badge, Button, Field, Input, NumberInput } from './ui';
 
 export function deleteBlockWithConfirm(block: Block, after: () => void) {
   const stock = useStore.getState().inventory.filter((r) => r.blockId === block.id).length;
@@ -116,41 +116,27 @@ export function BlockPanel({ block, onClose }: { block: Block; onClose: () => vo
 
 function Geometry({ block }: { block: Block }) {
   const toast = useUi((s) => s.toast);
-  const [vals, setVals] = useState({ x: block.x + 1, y: block.y + 1, w: block.w, h: block.h });
-  const [prev, setPrev] = useState(block);
-  if (prev !== block) {
-    setPrev(block);
-    setVals({ x: block.x + 1, y: block.y + 1, w: block.w, h: block.h });
-  }
-  const commit = () => {
-    const patch = { x: vals.x - 1, y: vals.y - 1, w: vals.w, h: vals.h };
-    if (patch.x === block.x && patch.y === block.y && patch.w === block.w && patch.h === block.h) return;
+  const commit = (patch: Partial<Pick<Block, 'x' | 'y' | 'w' | 'h'>>) => {
     const err = useStore.getState().updateBlock(block.id, patch);
-    if (err) {
-      toast(err, 'error');
-      setVals({ x: block.x + 1, y: block.y + 1, w: block.w, h: block.h });
-    }
+    if (err) toast(err, 'error');
   };
-  const field = (k: keyof typeof vals, label: string) => (
+  const field = (label: string, value: number, toPatch: (n: number) => Partial<Pick<Block, 'x' | 'y' | 'w' | 'h'>>) => (
     <Field label={label}>
-      <Input
-        type="number"
+      <NumberInput
         min={1}
-        value={vals[k]}
+        value={value}
         aria-label={`Block ${label.toLowerCase()}`}
-        onChange={(e) => setVals({ ...vals, [k]: Number(e.target.value) })}
-        onBlur={commit}
-        onKeyDown={(e) => e.key === 'Enter' && commit()}
+        onCommit={(n) => commit(toPatch(n))}
         className="w-16"
       />
     </Field>
   );
   return (
     <div className="flex gap-3 border-b border-slate-200 px-4 py-2">
-      {field('x', 'Column')}
-      {field('y', 'Row')}
-      {field('w', 'Width')}
-      {field('h', 'Depth')}
+      {field('Column', block.x + 1, (n) => ({ x: n - 1 }))}
+      {field('Row', block.y + 1, (n) => ({ y: n - 1 }))}
+      {field('Width', block.w, (n) => ({ w: n }))}
+      {field('Depth', block.h, (n) => ({ h: n }))}
     </div>
   );
 }
@@ -277,8 +263,8 @@ export function QtyInput({ value, onCommit, label }: { value: number; onCommit: 
   }
   const commit = () => {
     const n = Number(v);
-    if (String(n) === String(value)) return;
-    if (!Number.isInteger(n) || n < 0) {
+    if (v.trim() && String(n) === String(value)) return setV(String(n));
+    if (!v.trim() || !Number.isInteger(n) || n < 0) {
       setV(String(value));
       return;
     }
@@ -286,11 +272,12 @@ export function QtyInput({ value, onCommit, label }: { value: number; onCommit: 
   };
   return (
     <Input
-      type="number"
-      min={0}
+      type="text"
+      inputMode="numeric"
       aria-label={label}
       value={v}
-      onChange={(e) => setV(e.target.value)}
+      onFocus={(e) => e.currentTarget.select()}
+      onChange={(e) => setV(e.target.value.replace(/[^\d]/g, ''))}
       onBlur={commit}
       onKeyDown={(e) => e.key === 'Enter' && commit()}
       className="w-20 text-right"
@@ -374,7 +361,15 @@ function AssignForm({ block, floor, onDone }: { block: Block; floor: Floor; onDo
       )}
       <div className="flex items-end gap-2">
         <Field label="Quantity">
-          <Input type="number" min={0} value={qty} onChange={(e) => setQty(e.target.value)} className="w-24" aria-label="Quantity to assign" />
+          <Input
+            type="text"
+            inputMode="numeric"
+            value={qty}
+            onFocus={(e) => e.currentTarget.select()}
+            onChange={(e) => setQty(e.target.value.replace(/[^\d]/g, ''))}
+            className="w-24"
+            aria-label="Quantity to assign"
+          />
         </Field>
         <Button type="submit" variant="primary">
           Assign to {locationCode(block, floor)}

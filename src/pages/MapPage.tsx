@@ -1,10 +1,12 @@
 import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { BlockPanel, deleteBlockWithConfirm } from '../components/BlockPanel';
 import { Blueprint, BlueprintLegend } from '../components/Blueprint';
-import { Badge, Button, Card, Field, Input, Select, cx } from '../components/ui';
+import { StockSummaryButton } from '../components/StockSummary';
+import { ZoomPan } from '../components/ZoomPan';
+import { Badge, Button, Card, Field, Input, Select, cx, parseIntOr } from '../components/ui';
 import { blockContains, validateBlockRect } from '../domain/grid';
 import type { AccessPoint, Block, GridPoint, Warehouse } from '../domain/types';
-import { MAX_GRID, useActiveWarehouse, useStore } from '../store/useStore';
+import { useActiveWarehouse, useStore } from '../store/useStore';
 import { useUi } from '../store/ui';
 
 type Tool = 'select' | 'block' | 'aisle' | 'wall' | 'erase' | 'entrance' | 'exit';
@@ -23,7 +25,12 @@ type Drag =
   | { kind: 'move-block'; block: Block; offX: number; offY: number; moved: boolean }
   | { kind: 'move-point'; point: AccessPoint; moved: boolean }
   | { kind: 'draw-block'; start: GridPoint; end: GridPoint }
-  | { kind: 'paint' };
+  /** `pending`: a touch stroke's first cell, painted only once it is clearly not a two-finger pinch. */
+  | { kind: 'paint'; pending: GridPoint | null }
+  | { kind: 'place'; at: GridPoint };
+
+/** Natural size of one grid cell in pixels; the viewport scales it. */
+const CELL_PX = 32;
 
 export function MapPage() {
   const warehouse = useActiveWarehouse();
@@ -35,10 +42,10 @@ function Welcome() {
   const createWarehouse = useStore((s) => s.createWarehouse);
   const loadSample = useStore((s) => s.loadSample);
   const [name, setName] = useState('Main Warehouse');
-  const [w, setW] = useState(24);
-  const [h, setH] = useState(16);
+  const [w, setW] = useState('24');
+  const [h, setH] = useState('16');
   return (
-    <div className="mx-auto max-w-3xl p-6">
+    <div className="mx-auto max-w-3xl p-4 sm:p-6">
       <h1 className="mb-1 text-2xl font-bold">Set up your warehouse</h1>
       <p className="mb-6 text-slate-600">
         Draw a top-down blueprint of storage blocks, assign products to each block's floors, then import a picking list to get a walking route.
@@ -51,13 +58,13 @@ function Welcome() {
             </Field>
             <div className="flex gap-3">
               <Field label="Width (cells)">
-                <Input type="number" min={4} max={MAX_GRID} value={w} onChange={(e) => setW(Number(e.target.value))} className="w-24" />
+                <Input inputMode="numeric" value={w} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setW(e.target.value.replace(/[^\d]/g, ''))} className="w-24" />
               </Field>
               <Field label="Height (cells)">
-                <Input type="number" min={4} max={MAX_GRID} value={h} onChange={(e) => setH(Number(e.target.value))} className="w-24" />
+                <Input inputMode="numeric" value={h} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setH(e.target.value.replace(/[^\d]/g, ''))} className="w-24" />
               </Field>
             </div>
-            <Button variant="primary" onClick={() => createWarehouse(name, w, h)}>
+            <Button variant="primary" onClick={() => createWarehouse(name, parseIntOr(w, 24), parseIntOr(h, 16))}>
               Create blank warehouse
             </Button>
           </div>
@@ -88,7 +95,7 @@ function Editor({ warehouse }: { warehouse: Warehouse }) {
   const [selectedBlockId, setSelectedBlockId] = useState<string | null>(null);
   const [selectedPointId, setSelectedPointId] = useState<string | null>(null);
   const [ghost, setGhost] = useState<{ x: number; y: number; w: number; h: number; valid: boolean } | null>(null);
-  const [zoom, setZoom] = useState(32);
+  const [showLayout, setShowLayout] = useState(false);
   const drag = useRef<Drag | null>(null);
 
   const selectedBlock = blocks.find((b) => b.id === selectedBlockId) ?? null;
@@ -117,14 +124,13 @@ function Editor({ warehouse }: { warehouse: Warehouse }) {
     switch (tool) {
       case 'select': {
         const p = pointAt(c);
+        // Selection happens on release, so a two-finger pinch that starts on a block does not open its panel.
         if (p) {
-          select(null, p.id);
           drag.current = { kind: 'move-point', point: p, moved: false };
           return;
         }
         const b = blockAt(c);
         if (b) {
-          select(b.id);
           drag.current = { kind: 'move-block', block: b, offX: c.x - b.x, offY: c.y - b.y, moved: false };
           return;
         }
@@ -145,27 +151,43 @@ function Editor({ warehouse }: { warehouse: Warehouse }) {
       case 'aisle':
       case 'wall':
       case 'erase':
-        drag.current = { kind: 'paint' };
-        paint(c);
-        return;
-      case 'entrance':
-      case 'exit': {
-        const err = store().addPoint(warehouse.id, tool, c);
-        if (err) toast(err, 'error');
+        if (e.pointerType === 'touch') drag.current = { kind: 'paint', pending: c };
         else {
-          const pts = store().warehouses.find((w) => w.id === warehouse.id)!.points;
-          select(null, pts[pts.length - 1].id);
+          drag.current = { kind: 'paint', pending: null };
+          paint(c);
         }
         return;
-      }
+      case 'entrance':
+      case 'exit':
+        drag.current = { kind: 'place', at: c };
+        return;
     }
+  };
+
+  /** A two-finger pinch started: drop whatever the first finger began. */
+  const cancelDrag = () => {
+    drag.current = null;
+    setGhost(null);
+  };
+
+  /** With the Select tool, dragging on empty floor pans the map. */
+  const canPanAt = (px: number, py: number) => {
+    if (tool !== 'select') return false;
+    const c = { x: Math.floor(px / CELL_PX), y: Math.floor(py / CELL_PX) };
+    return !blockAt(c) && !pointAt(c);
   };
 
   const onMove = (c: GridPoint) => {
     const d = drag.current;
     if (!d) return;
-    if (d.kind === 'paint') paint(c);
-    else if (d.kind === 'draw-block') {
+    if (d.kind === 'paint') {
+      if (d.pending) {
+        if (d.pending.x === c.x && d.pending.y === c.y) return;
+        paint(d.pending);
+        d.pending = null;
+      }
+      paint(c);
+    } else if (d.kind === 'draw-block') {
       d.end = c;
       const r = drawRect(d.start, c);
       setGhost({ ...r, valid: !validateBlockRect(warehouse, blocks, r) });
@@ -186,7 +208,16 @@ function Editor({ warehouse }: { warehouse: Warehouse }) {
     drag.current = null;
     setGhost(null);
     if (!d) return;
-    if (d.kind === 'draw-block') {
+    if (d.kind === 'paint' && d.pending) paint(d.pending);
+    else if (d.kind === 'place') {
+      const kind = tool === 'exit' ? 'exit' : 'entrance';
+      const err = store().addPoint(warehouse.id, kind, d.at);
+      if (err) toast(err, 'error');
+      else {
+        const pts = store().warehouses.find((w) => w.id === warehouse.id)!.points;
+        select(null, pts[pts.length - 1].id);
+      }
+    } else if (d.kind === 'draw-block') {
       let r = drawRect(d.start, d.end);
       if (r.w === 1 && r.h === 1) {
         const big = { ...r, w: 2, h: 2 };
@@ -198,22 +229,46 @@ function Editor({ warehouse }: { warehouse: Warehouse }) {
         select(res.block!.id);
         toast(`Block ${res.block!.code} added with 3 floors.`, 'success');
       }
-    } else if (d.kind === 'move-block' && d.moved) {
-      const err = store().updateBlock(d.block.id, { x: c.x - d.offX, y: c.y - d.offY });
-      if (err) toast(err, 'error');
-    } else if (d.kind === 'move-point' && d.moved) {
-      const err = store().updatePoint(warehouse.id, d.point.id, { x: c.x, y: c.y });
-      if (err) toast(err, 'error');
+    } else if (d.kind === 'move-block') {
+      select(d.block.id);
+      if (d.moved) {
+        const err = store().updateBlock(d.block.id, { x: c.x - d.offX, y: c.y - d.offY });
+        if (err) toast(err, 'error');
+      }
+    } else if (d.kind === 'move-point') {
+      select(null, d.point.id);
+      if (d.moved) {
+        const err = store().updatePoint(warehouse.id, d.point.id, { x: c.x, y: c.y });
+        if (err) toast(err, 'error');
+      }
     }
   };
 
   const hint = TOOLS.find((t) => t.id === tool)!.hint;
+  const panelOpen = !!(selectedBlock || selectedPoint);
 
   return (
-    <div className="flex flex-col lg:h-[calc(100vh-49px)] lg:flex-row">
-      <div className="flex min-w-0 flex-1 flex-col">
-        <LayoutBar warehouse={warehouse} zoom={zoom} setZoom={setZoom} />
-        <div className="flex flex-wrap items-center gap-1 border-b border-slate-200 bg-white px-3 py-2" role="toolbar" aria-label="Map tools">
+    <div className="flex flex-col lg:h-[calc(100dvh-var(--header-h,49px))] lg:flex-row">
+      <div className="flex h-[calc(100dvh-var(--header-h,49px))] min-w-0 flex-none flex-col lg:h-auto lg:flex-1">
+        <div className={cx(showLayout ? 'block' : 'hidden', 'lg:block')}>
+          <LayoutBar warehouse={warehouse} />
+        </div>
+        <div
+          className="flex items-center gap-1 overflow-x-auto border-b border-slate-200 bg-white px-2 py-1.5 [scrollbar-width:none] lg:flex-wrap lg:px-3 lg:py-2"
+          role="toolbar"
+          aria-label="Map tools"
+        >
+          <button
+            type="button"
+            onClick={() => setShowLayout(!showLayout)}
+            aria-expanded={showLayout}
+            className={cx(
+              'shrink-0 rounded-lg border px-2.5 py-1.5 text-sm font-medium lg:hidden',
+              showLayout ? 'border-slate-800 bg-slate-800 text-white' : 'border-slate-300 bg-white text-slate-700',
+            )}
+          >
+            ⚙ Layout
+          </button>
           {TOOLS.map((t) => (
             <button
               key={t.id}
@@ -221,7 +276,7 @@ function Editor({ warehouse }: { warehouse: Warehouse }) {
               aria-pressed={tool === t.id}
               onClick={() => setTool(t.id)}
               className={cx(
-                'rounded-md border px-3 py-1.5 text-sm font-medium',
+                'shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-sm font-medium lg:px-3',
                 tool === t.id ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50',
               )}
             >
@@ -230,7 +285,7 @@ function Editor({ warehouse }: { warehouse: Warehouse }) {
           ))}
           <Button
             variant="danger"
-            className="ml-auto"
+            className="shrink-0 whitespace-nowrap lg:ml-auto"
             disabled={!selectedBlock && !selectedPoint}
             onClick={() => {
               if (selectedBlock) deleteBlockWithConfirm(selectedBlock, () => select(null));
@@ -243,9 +298,24 @@ function Editor({ warehouse }: { warehouse: Warehouse }) {
             Delete selected
           </Button>
         </div>
-        <p className="border-b border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-600">{hint}</p>
-        <div className="flex-1 overflow-auto p-4">
-          <div className="inline-block rounded-md bg-white p-2 shadow-sm ring-1 ring-slate-200">
+        <p className="truncate border-b border-slate-200 bg-slate-50 px-3 py-1 text-xs text-slate-600 lg:whitespace-normal lg:py-1.5">
+          {hint} <span className="text-slate-400">Pinch or scroll to zoom{tool === 'select' ? ', drag empty floor to move the map' : ', two fingers to move the map'}.</span>
+        </p>
+        <ZoomPan
+          className="min-h-0 flex-1"
+          contentWidth={warehouse.width * CELL_PX}
+          contentHeight={warehouse.height * CELL_PX}
+          fitKey={warehouse.id}
+          canPanAt={canPanAt}
+          onPanTap={() => select(null)}
+          onGestureStart={cancelDrag}
+          overlay={
+            <div data-zoompan-ui className="absolute left-3 top-3">
+              <StockSummaryButton warehouse={warehouse} blocks={blocks} onPickBlock={(id) => select(id)} />
+            </div>
+          }
+        >
+          <div className="rounded-md bg-white shadow-sm ring-1 ring-slate-200">
             <Blueprint
               warehouse={warehouse}
               blocks={blocks}
@@ -253,19 +323,25 @@ function Editor({ warehouse }: { warehouse: Warehouse }) {
               selectedBlockId={selectedBlockId}
               selectedPointId={selectedPointId}
               ghost={ghost}
-              cellPx={zoom}
+              cellPx={CELL_PX}
               cursor={tool === 'select' ? 'default' : 'crosshair'}
               onCellDown={onDown}
               onCellMove={onMove}
               onCellUp={onUp}
             />
           </div>
-          <div className="mt-3">
-            <BlueprintLegend items={['empty', 'stocked', 'selected', 'aisle', 'wall', 'points']} />
-          </div>
+        </ZoomPan>
+        <div className="hidden border-t border-slate-200 bg-white px-3 py-2 lg:block">
+          <BlueprintLegend items={['empty', 'stocked', 'selected', 'aisle', 'wall', 'points']} />
         </div>
       </div>
-      <aside className="w-full shrink-0 overflow-y-auto border-l border-slate-200 bg-white lg:w-[440px]">
+      <aside
+        className={cx(
+          'w-full shrink-0 overflow-y-auto border-slate-200 bg-white lg:static lg:max-h-none lg:w-[440px] lg:rounded-none lg:border-l lg:shadow-none',
+          panelOpen && 'fixed inset-x-0 bottom-0 z-30 max-h-[62dvh] rounded-t-2xl border-t shadow-[0_-10px_40px_rgba(15,23,42,0.25)]',
+        )}
+      >
+        {panelOpen && <div className="sticky top-0 z-10 mx-auto h-1.5 w-10 translate-y-1.5 rounded-full bg-slate-300 lg:hidden" />}
         {selectedBlock ? (
           <BlockPanel key={selectedBlock.id} block={selectedBlock} onClose={() => select(null)} />
         ) : selectedPoint ? (
@@ -278,13 +354,16 @@ function Editor({ warehouse }: { warehouse: Warehouse }) {
   );
 }
 
-function LayoutBar({ warehouse, zoom, setZoom }: { warehouse: Warehouse; zoom: number; setZoom: (z: number) => void }) {
+function LayoutBar({ warehouse }: { warehouse: Warehouse }) {
   const store = useStore.getState;
   const toast = useUi((s) => s.toast);
-  const [w, setW] = useState(warehouse.width);
-  const [h, setH] = useState(warehouse.height);
+  const [wText, setW] = useState(String(warehouse.width));
+  const [hText, setH] = useState(String(warehouse.height));
   const [name, setName] = useState(warehouse.name);
+  const w = parseIntOr(wText, warehouse.width);
+  const h = parseIntOr(hText, warehouse.height);
   const dirtySize = w !== warehouse.width || h !== warehouse.height;
+  const digits = (set: (v: string) => void) => (e: { target: { value: string } }) => set(e.target.value.replace(/[^\d]/g, ''));
   return (
     <div className="flex flex-wrap items-end gap-3 border-b border-slate-200 bg-white px-3 py-2">
       <Field label="Layout name">
@@ -297,10 +376,26 @@ function LayoutBar({ warehouse, zoom, setZoom }: { warehouse: Warehouse; zoom: n
         />
       </Field>
       <Field label="Grid width">
-        <Input aria-label="Grid width" type="number" min={4} max={MAX_GRID} value={w} onChange={(e) => setW(Number(e.target.value))} className="w-20" />
+        <Input
+          aria-label="Grid width"
+          inputMode="numeric"
+          value={wText}
+          onFocus={(e) => e.currentTarget.select()}
+          onChange={digits(setW)}
+          onBlur={() => !wText.trim() && setW(String(warehouse.width))}
+          className="w-20"
+        />
       </Field>
       <Field label="Grid height">
-        <Input aria-label="Grid height" type="number" min={4} max={MAX_GRID} value={h} onChange={(e) => setH(Number(e.target.value))} className="w-20" />
+        <Input
+          aria-label="Grid height"
+          inputMode="numeric"
+          value={hText}
+          onFocus={(e) => e.currentTarget.select()}
+          onChange={digits(setH)}
+          onBlur={() => !hText.trim() && setH(String(warehouse.height))}
+          className="w-20"
+        />
       </Field>
       <Button
         disabled={!dirtySize}
@@ -312,15 +407,6 @@ function LayoutBar({ warehouse, zoom, setZoom }: { warehouse: Warehouse; zoom: n
       >
         Resize grid
       </Button>
-      <Field label="Zoom">
-        <Select value={zoom} onChange={(e) => setZoom(Number(e.target.value))}>
-          {[20, 26, 32, 40, 48].map((z) => (
-            <option key={z} value={z}>
-              {Math.round((z / 32) * 100)}%
-            </option>
-          ))}
-        </Select>
-      </Field>
       <div className="ml-auto flex gap-2">
         <Button
           onClick={() => {
