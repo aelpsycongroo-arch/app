@@ -1,14 +1,23 @@
 import { create } from 'zustand';
 
 export type Page = 'map' | 'products' | 'import' | 'route' | 'worker' | 'settings';
-export const PAGES: { id: Page; label: string }[] = [
-  { id: 'map', label: 'Warehouse Map' },
-  { id: 'products', label: 'Products' },
-  { id: 'import', label: 'Import Picking List' },
-  { id: 'route', label: 'Picking Route' },
-  { id: 'worker', label: 'Worker Mode' },
-  { id: 'settings', label: 'Settings' },
+export const PAGES: { id: Page; label: string; short: string; description: string }[] = [
+  { id: 'map', label: 'Warehouse Map', short: 'Map', description: 'Layout, blocks and stock' },
+  { id: 'products', label: 'Products', short: 'Products', description: 'Catalog and locations' },
+  { id: 'import', label: 'Import Picking List', short: 'Import', description: 'Spreadsheet to picking list' },
+  { id: 'route', label: 'Picking Route', short: 'Route', description: 'Planned walking route' },
+  { id: 'worker', label: 'Worker Mode', short: 'Picking', description: 'Step-by-step picking' },
+  { id: 'settings', label: 'Settings', short: 'Settings', description: 'Preferences and data' },
 ];
+
+const LEGEND_KEY = 'wb.showLegend';
+const readLegendPref = () => {
+  try {
+    return localStorage.getItem(LEGEND_KEY) !== '0';
+  } catch {
+    return true;
+  }
+};
 
 export interface GhostRect {
   x: number;
@@ -31,6 +40,9 @@ interface UiState {
   toasts: Toast[];
   /** Where "Copy block" would place copies; drawn on the map as a preview. */
   copyPreview: GhostRect[] | null;
+  /** Map preference (this device only): show the colour legend under the map. */
+  showLegend: boolean;
+  setShowLegend(v: boolean): void;
   setCopyPreview(r: GhostRect[] | null): void;
   navigate(page: Page): void;
   setSelectedPickList(id: string | null): void;
@@ -51,6 +63,15 @@ export const useUi = create<UiState>()((set, get) => ({
   activeSessionId: null,
   toasts: [],
   copyPreview: null,
+  showLegend: readLegendPref(),
+  setShowLegend(v) {
+    try {
+      localStorage.setItem(LEGEND_KEY, v ? '1' : '0');
+    } catch {
+      /* private mode */
+    }
+    set({ showLegend: v });
+  },
   setCopyPreview(r) {
     set({ copyPreview: r });
   },

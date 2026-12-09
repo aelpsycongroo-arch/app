@@ -65,7 +65,7 @@ test('full workflow: layout → floors → products → import → route → wor
   await clickCell(page, 3, 2, W);
   const panel = page.getByTestId('block-panel');
   await expect(panel.getByLabel('Block ID')).toHaveValue('A');
-  await panel.getByRole('button', { name: '+ Add floor' }).click();
+  await panel.getByRole('button', { name: 'Add floor' }).click();
   await expect(panel.getByTestId('floor-row-A-F4')).toBeVisible();
 
   const f1 = panel.getByTestId('floor-row-A-F1');
@@ -98,7 +98,7 @@ test('full workflow: layout → floors → products → import → route → wor
   // 6. Products page: add SN003 and give it a location on B-F3; SN001 also on B-F1
   await page.getByRole('button', { name: 'Products', exact: true }).click();
   await expect(page.getByTestId('product-row-SN002')).toContainText('A-F2 × 35');
-  await page.getByRole('button', { name: '+ Add product' }).click();
+  await page.getByRole('button', { name: 'Add product' }).click();
   await page.getByLabel('SKU', { exact: true }).fill('SN003');
   await page.getByLabel('Product name').fill('Chocolate Bar');
   await page.getByLabel('Category', { exact: true }).fill('Chocolate');

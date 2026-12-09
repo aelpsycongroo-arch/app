@@ -79,7 +79,7 @@ export function ProductPicker({
   if (value) {
     const pack = packSizeOf(value);
     return (
-      <div className="flex items-center gap-2 rounded-lg border border-indigo-300 bg-white px-2 py-1.5" data-testid="picked-product">
+      <div className="flex items-center gap-2 rounded-lg border border-brand-300 bg-white px-2 py-1.5" data-testid="picked-product">
         <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-700">{value.sku}</span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-medium text-slate-900">{value.name}</span>
@@ -91,7 +91,7 @@ export function ProductPicker({
             onChange(null);
             setQuery('');
           }}
-          className="shrink-0 rounded px-2 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-50"
+          className="shrink-0 rounded px-2 py-1 text-xs font-semibold text-brand-700 hover:bg-brand-50"
         >
           Change
         </button>
@@ -143,7 +143,7 @@ export function ProductPicker({
                 <button
                   type="button"
                   onClick={() => pick(p)}
-                  className="flex w-full items-center border-t border-slate-100 px-2 py-2 text-left text-sm hover:bg-indigo-50 active:bg-indigo-100"
+                  className="flex w-full items-center border-t border-slate-100 px-2 py-2 text-left text-sm hover:bg-brand-50 active:bg-brand-100"
                 >
                   <span className={cx('shrink-0 truncate pr-2 font-mono text-xs text-slate-600', compact ? 'w-24' : 'w-32')}>{highlight(p.sku, query)}</span>
                   <span className="min-w-0 flex-1 text-slate-900">{highlight(p.name, query)}</span>

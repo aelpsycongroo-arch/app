@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { validateBlockRect } from "../domain/grid";
 import { ProductPicker } from './ProductPicker';
 import { floorLabel, locationCode, sortFloors } from "../domain/location";
@@ -11,16 +11,44 @@ import {
 import type { Block, Floor, InventoryRecord, Product } from "../domain/types";
 import { MAX_COPIES, useStore } from "../store/useStore";
 import { useUi } from "../store/ui";
-import { Badge, Button, Field, Input, NumberInput, cx } from "./ui";
+import { askConfirm } from "./confirm";
+import {
+  IconAlert,
+  IconCheck,
+  IconCopy,
+  IconFit,
+  IconInfo,
+  IconLayers,
+  IconPencil,
+  IconPlus,
+  IconTrash,
+  IconX,
+} from "./icons";
+import {
+  Button,
+  Code,
+  Field,
+  IconButton,
+  Input,
+  NumberInput,
+  SearchInput,
+  Section,
+  Segmented,
+  cx,
+} from "./ui";
 
-export function deleteBlockWithConfirm(block: Block, after: () => void) {
+export async function deleteBlockWithConfirm(block: Block, after: () => void) {
   const stock = useStore
     .getState()
     .inventory.filter((r) => r.blockId === block.id).length;
-  const msg = stock
-    ? `Delete block ${block.code}? Its ${stock} product assignment(s) will also be removed.`
-    : `Delete block ${block.code}?`;
-  if (!confirm(msg)) return;
+  const ok = await askConfirm({
+    title: `Delete block ${block.code}?`,
+    message: stock
+      ? `Its ${stock} product assignment(s) will also be removed. This cannot be undone.`
+      : "The block and its floors will be removed from the layout.",
+    confirmLabel: "Delete block",
+  });
+  if (!ok) return;
   useStore.getState().deleteBlock(block.id);
   after();
 }
@@ -39,6 +67,7 @@ export function BlockPanel({
   const [code, setCode] = useState(block.code);
   const [search, setSearch] = useState("");
   const [assignFloor, setAssignFloor] = useState<string | null>(null);
+  const [copyOpen, setCopyOpen] = useState(false);
 
   const productById = useMemo(
     () => new Map(products.map((p) => [p.id, p])),
@@ -54,6 +83,7 @@ export function BlockPanel({
       ));
   const floors = sortFloors(block.floors);
   const totalUnits = records.reduce((s, r) => s + r.quantity, 0);
+  const skuCount = new Set(records.map((r) => r.productId)).size;
 
   const saveCode = () => {
     if (code === block.code) return;
@@ -65,58 +95,66 @@ export function BlockPanel({
   };
 
   return (
-    <div className="flex flex-col" data-testid="block-panel">
-      <div className="flex items-center gap-2 border-b border-slate-200 px-4 py-3">
-        <h2 className="text-lg font-semibold">Block</h2>
-        <Input
-          aria-label="Block ID"
-          value={code}
-          onChange={(e) => setCode(e.target.value.toUpperCase())}
-          onBlur={saveCode}
-          onKeyDown={(e) =>
-            e.key === "Enter" && (e.target as HTMLInputElement).blur()
-          }
-          className="w-24 text-lg font-bold"
-        />
-        <span className="text-sm text-slate-500">
-          {floors.length} floors · {records.length} SKUs · {totalUnits} units
-        </span>
-        <Button
-          variant="ghost"
-          className="ml-auto"
-          onClick={onClose}
-          aria-label="Close panel"
-        >
-          ✕
-        </Button>
+    <div className="flex min-h-full flex-col" data-testid="block-panel">
+      {/* Block info */}
+      <div className="sticky top-0 z-10 border-b border-slate-200/80 bg-white/95 px-4 pb-3 pt-4 backdrop-blur">
+        <div className="flex items-start gap-3">
+          <div className="flex h-11 min-w-11 items-center justify-center rounded-xl bg-brand-600 px-2 text-lg font-bold tracking-tight text-white shadow-xs">
+            {block.code}
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="text-[11px] font-medium uppercase tracking-wider text-slate-400">Storage block</div>
+            <div className="mt-0.5 flex items-center gap-2">
+              <Input
+                aria-label="Block ID"
+                value={code}
+                onChange={(e) => setCode(e.target.value.toUpperCase())}
+                onBlur={saveCode}
+                onKeyDown={(e) =>
+                  e.key === "Enter" && (e.target as HTMLInputElement).blur()
+                }
+                className="h-8 w-28 font-mono text-sm font-semibold"
+                title="Block ID — used in location codes such as A-F1"
+              />
+            </div>
+          </div>
+          <IconButton label="Close panel" onClick={onClose} className="-mr-1.5 -mt-1">
+            <IconX size={18} />
+          </IconButton>
+        </div>
+        <div className="mt-3 grid grid-cols-3 gap-2">
+          <MiniStat label="Floors" value={floors.length} />
+          <MiniStat label="SKUs" value={skuCount} />
+          <MiniStat label="Units" value={totalUnits.toLocaleString()} />
+        </div>
       </div>
 
-      <Geometry block={block} />
-      <CopyBlock block={block} />
+      <Section title="Position & size" icon={<IconFit size={16} />} meta={`col ${block.x + 1} · row ${block.y + 1} · ${block.w}×${block.h}`}>
+        <Geometry block={block} />
+      </Section>
 
-      <div className="flex items-center gap-2 border-b border-slate-200 px-4 py-2">
-        <Input
-          type="search"
-          placeholder="Search products in this block…"
-          aria-label="Search products in this block"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="flex-1"
-        />
-        <Button variant="secondary" onClick={() => store().addFloor(block.id)}>
-          + Add floor
-        </Button>
-      </div>
-
-      <table className="w-full text-sm">
-        <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
-          <tr>
-            <th className="px-4 py-2 font-semibold">Floor</th>
-            <th className="px-2 py-2 font-semibold">Products</th>
-            <th className="px-2 py-2 text-right font-semibold">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
+      <Section
+        title="Floors & stock"
+        icon={<IconLayers size={16} />}
+        meta={`${floors.length} floor${floors.length === 1 ? "" : "s"} · ${records.length} assignment${records.length === 1 ? "" : "s"}`}
+      >
+        <div className="mb-3 flex items-center gap-2">
+          <SearchInput
+            placeholder="Search products in this block…"
+            aria-label="Search products in this block"
+            value={search}
+            onValueChange={setSearch}
+            className="flex-1"
+          />
+          <Button
+            variant="secondary"
+            onClick={() => store().addFloor(block.id)}
+            icon={<IconPlus size={16} />}
+          >
+            Add floor
+          </Button>
+        </div>
+        <div className="flex flex-col gap-2">
           {floors.map((floor) => {
             const floorRecords = records.filter(
               (r) =>
@@ -139,27 +177,49 @@ export function BlockPanel({
               />
             );
           })}
-        </tbody>
-      </table>
-      {q && !records.some((r) => matches(productById.get(r.productId))) && (
-        <p className="px-4 py-3 text-sm text-slate-500">
-          No products in block {block.code} match “{search}”.
-        </p>
-      )}
-      {floors.length === 0 && (
-        <p className="px-4 py-3 text-sm text-slate-500">
-          This block has no floors. Add one to store products.
-        </p>
-      )}
+        </div>
+        {q && !records.some((r) => matches(productById.get(r.productId))) && (
+          <p className="rounded-lg bg-slate-50 px-3 py-3 text-sm text-slate-500">
+            No products in block {block.code} match “{search}”.
+          </p>
+        )}
+        {floors.length === 0 && (
+          <p className="rounded-lg bg-slate-50 px-3 py-3 text-sm text-slate-500">
+            This block has no floors. Add one to store products.
+          </p>
+        )}
+      </Section>
 
-      <div className="mt-auto border-t border-slate-200 p-4">
+      <Section
+        title="Copy block"
+        icon={<IconCopy size={16} />}
+        meta={copyOpen ? undefined : "Duplicate with the same stock"}
+        open={copyOpen}
+        onOpenChange={setCopyOpen}
+        testId="copy-block"
+      >
+        <CopyBlock block={block} />
+      </Section>
+
+      <div className="mt-auto px-4 py-4">
         <Button
           variant="danger"
-          onClick={() => deleteBlockWithConfirm(block, onClose)}
+          className="w-full sm:w-auto"
+          icon={<IconTrash size={16} />}
+          onClick={() => void deleteBlockWithConfirm(block, onClose)}
         >
           Delete block {block.code}
         </Button>
       </div>
+    </div>
+  );
+}
+
+function MiniStat({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <div className="rounded-lg bg-slate-50 px-2.5 py-1.5 ring-1 ring-inset ring-slate-200/70">
+      <div className="num text-sm font-semibold text-slate-900">{value}</div>
+      <div className="text-[11px] text-slate-500">{label}</div>
     </div>
   );
 }
@@ -181,12 +241,12 @@ function Geometry({ block }: { block: Block }) {
         value={value}
         aria-label={`Block ${label.toLowerCase()}`}
         onCommit={(n) => commit(toPatch(n))}
-        className="w-16"
+        className="w-full text-center"
       />
     </Field>
   );
   return (
-    <div className="flex gap-3 border-b border-slate-200 px-4 py-2">
+    <div className="grid grid-cols-4 gap-2">
       {field("Column", block.x + 1, (n) => ({ x: n - 1 }))}
       {field("Row", block.y + 1, (n) => ({ y: n - 1 }))}
       {field("Width", block.w, (n) => ({ w: n }))}
@@ -240,20 +300,20 @@ function CopyBlock({ block }: { block: Block }) {
         value={v}
         onFocus={(e) => e.currentTarget.select()}
         onChange={(e) => set(e.target.value.replace(allowMinus ? /[^\d-]/g : /[^\d]/g, "").replace(/(?!^)-/g, "").slice(0, 4))}
-        className="w-16"
+        className="num w-full text-center"
       />
     </Field>
   );
 
   return (
-    <div className="border-b border-slate-200 px-4 py-2" data-testid="copy-block">
-      <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Copy block</div>
-      <div className="flex flex-wrap items-end gap-3">
+    <div>
+      <div className="grid grid-cols-[1fr_1fr_1fr_auto] items-end gap-2">
         {field("Column +", dx, setDx, "Copy column step", true)}
         {field("Row +", dy, setDy, "Copy row step", true)}
         {field("Copies", count, setCount, "Number of copies", false)}
         <Button
           variant="primary"
+          icon={<IconCopy size={16} />}
           disabled={!ok || bad !== -1}
           onClick={() => {
             const res = useStore.getState().copyBlock(block.id, stepX, stepY, n);
@@ -265,17 +325,20 @@ function CopyBlock({ block }: { block: Block }) {
           Copy
         </Button>
       </div>
-      <p className={cx("mt-1 text-xs", bad !== -1 || !ok ? "text-red-600" : "text-slate-500")}>
-        {!ok
-          ? stepX === 0 && stepY === 0
-            ? "Set a column or row step (e.g. Column + 2) so copies don't overlap the block."
-            : `Enter whole numbers; copies 1–${MAX_COPIES}. Use a minus to go left/up.`
-          : bad !== -1
-            ? `Copy ${bad + 1} at column ${rects[bad].x + 1}, row ${rects[bad].y + 1} does not fit (overlap, wall or outside the grid).`
-            : `${n === 1 ? "Copy" : `${n} copies`} at ${rects
-                .slice(0, 4)
-                .map((r) => `col ${r.x + 1} row ${r.y + 1}`)
-                .join(", ")}${n > 4 ? "…" : ""} — same size, floors and product amounts.`}
+      <p className={cx("mt-2 flex items-start gap-1.5 text-xs leading-snug", bad !== -1 || !ok ? "text-red-600" : "text-slate-500")}>
+        {bad !== -1 || !ok ? <IconAlert size={14} className="mt-px" /> : <IconInfo size={14} className="mt-px text-brand-500" />}
+        <span>
+          {!ok
+            ? stepX === 0 && stepY === 0
+              ? "Set a column or row step (e.g. Column + 2) so copies don't overlap the block."
+              : `Enter whole numbers; copies 1–${MAX_COPIES}. Use a minus to go left/up.`
+            : bad !== -1
+              ? `Copy ${bad + 1} at column ${rects[bad].x + 1}, row ${rects[bad].y + 1} does not fit (overlap, wall or outside the grid).`
+              : `${n === 1 ? "Copy" : `${n} copies`} at ${rects
+                  .slice(0, 4)
+                  .map((r) => `col ${r.x + 1} row ${r.y + 1}`)
+                  .join(", ")}${n > 4 ? "…" : ""} — same size, floors and product amounts. Shown dashed on the map.`}
+        </span>
       </p>
     </div>
   );
@@ -299,121 +362,113 @@ function FloorRow({
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(floor.name);
   const code = locationCode(block, floor);
+  const units = records.reduce((t, r) => t + r.record.quantity, 0);
 
   return (
-    <>
-      <tr
-        className="border-t border-slate-100 align-top"
-        data-testid={`floor-row-${code}`}
-      >
-        <td className="px-4 py-2">
-          {editing ? (
-            <Input
-              autoFocus
-              value={name}
-              aria-label="Floor name"
-              onChange={(e) => setName(e.target.value)}
-              onBlur={() => {
-                store().renameFloor(block.id, floor.id, name);
-                setEditing(false);
-              }}
-              onKeyDown={(e) =>
-                e.key === "Enter" && (e.target as HTMLInputElement).blur()
-              }
-              className="w-28"
-            />
-          ) : (
-            <div className="whitespace-nowrap font-medium">
-              {floorLabel(floor)}
-            </div>
-          )}
-          <Badge tone="indigo" className="mt-1 font-mono">
-            {code}
-          </Badge>
-        </td>
-        <td className="px-2 py-2">
-          {records.length === 0 ? (
-            <span className="text-slate-400">Empty</span>
-          ) : (
-            <ul className="flex flex-col gap-1.5">
-              {records.map(({ record, product }) => (
-                <li
-                  key={record.id}
-                  className="flex flex-wrap items-center gap-1.5"
+    <div
+      className={cx("rounded-xl border bg-white transition-colors", assigning ? "border-brand-300 ring-2 ring-brand-500/10" : "border-slate-200")}
+      data-testid={`floor-row-${code}`}
+    >
+      <div className="flex items-center gap-2 px-3 py-2">
+        <Code>{code}</Code>
+        {editing ? (
+          <Input
+            autoFocus
+            value={name}
+            aria-label="Floor name"
+            onChange={(e) => setName(e.target.value)}
+            onBlur={() => {
+              store().renameFloor(block.id, floor.id, name);
+              setEditing(false);
+            }}
+            onKeyDown={(e) =>
+              e.key === "Enter" && (e.target as HTMLInputElement).blur()
+            }
+            className="h-8 w-32"
+          />
+        ) : (
+          <span className="min-w-0 truncate text-sm font-medium text-slate-800">{floorLabel(floor)}</span>
+        )}
+        <span className="num ml-auto hidden whitespace-nowrap text-xs text-slate-400 sm:inline">
+          {records.length ? `${units.toLocaleString()} units` : "Empty"}
+        </span>
+        <div className="ml-auto flex items-center gap-0.5 sm:ml-1">
+          <IconButton size="sm" label={`Rename ${floorLabel(floor)}`} onClick={() => setEditing(true)}>
+            <IconPencil size={15} />
+          </IconButton>
+          <IconButton
+            size="sm"
+            variant="dangerGhost"
+            label={`Remove ${floorLabel(floor)}`}
+            onClick={async () => {
+              if (
+                records.length &&
+                !(await askConfirm({
+                  title: `Remove ${floorLabel(floor)}?`,
+                  message: `Its ${records.length} product assignment(s) at ${code} will be removed.`,
+                  confirmLabel: "Remove floor",
+                }))
+              )
+                return;
+              store().removeFloor(block.id, floor.id);
+            }}
+          >
+            <IconTrash size={15} />
+          </IconButton>
+          <Button
+            size="sm"
+            variant={assigning ? "ghost" : records.length ? "secondary" : "subtle"}
+            onClick={onAssign}
+            icon={assigning ? undefined : <IconPlus size={14} />}
+            className="ml-1"
+          >
+            {assigning ? "Cancel" : "Assign product"}
+          </Button>
+        </div>
+      </div>
+      {records.length > 0 && (
+        <ul className="divide-y divide-slate-100 border-t border-slate-100">
+          {records.map(({ record, product }) => (
+            <li key={record.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2">
+              <div className="min-w-[8rem] flex-1">
+                <div className="truncate text-sm font-medium text-slate-900" title={product.name}>
+                  {product.name}
+                </div>
+                <div className="num truncate font-mono text-[11px] text-slate-500">
+                  {product.sku}
+                  <span className="font-sans">{product.category && ` · ${product.category}`}</span>
+                </div>
+              </div>
+              <div className="flex items-center gap-1">
+                <PackQtyInput
+                  value={record.quantity}
+                  packSize={packSizeOf(product)}
+                  label={`Quantity of ${product.sku} at ${code}`}
+                  onCommit={(q) => {
+                    const err = store().setStockQuantity(record.id, q);
+                    if (err) toast(err, "error");
+                  }}
+                />
+                <IconButton
+                  size="sm"
+                  variant="ghost"
+                  className="text-slate-400 hover:!bg-red-50 hover:!text-red-600"
+                  label={`Remove ${product.sku} from ${code}`}
+                  onClick={() => store().removeStock(record.id)}
                 >
-                  <div className="min-w-[7rem] flex-1">
-                    <div className="truncate font-medium" title={product.name}>
-                      {product.name}
-                    </div>
-                    <div className="text-xs text-slate-500">
-                      {product.sku}
-                      {product.category && ` · ${product.category}`}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <PackQtyInput
-                      value={record.quantity}
-                      packSize={packSizeOf(product)}
-                      label={`Quantity of ${product.sku} at ${code}`}
-                      onCommit={(q) => {
-                        const err = store().setStockQuantity(record.id, q);
-                        if (err) toast(err, "error");
-                      }}
-                    />
-                    <button
-                      type="button"
-                      className="rounded px-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
-                      aria-label={`Remove ${product.sku} from ${code}`}
-                      onClick={() => store().removeStock(record.id)}
-                    >
-                      ✕
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </td>
-        <td className="px-2 py-2">
-          <div className="flex flex-col items-end gap-1">
-            <Button
-              size="sm"
-              variant={records.length ? "secondary" : "primary"}
-              onClick={onAssign}
-            >
-              {assigning ? "Cancel" : "Assign product"}
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
-              Rename
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              className="text-red-600"
-              onClick={() => {
-                if (
-                  records.length &&
-                  !confirm(
-                    `Remove ${floorLabel(floor)}? Its ${records.length} product assignment(s) will be removed.`,
-                  )
-                )
-                  return;
-                store().removeFloor(block.id, floor.id);
-              }}
-            >
-              Remove
-            </Button>
-          </div>
-        </td>
-      </tr>
-      {assigning && (
-        <tr className="bg-indigo-50/60">
-          <td colSpan={3} className="px-4 py-3">
-            <AssignForm block={block} floor={floor} onDone={onAssign} />
-          </td>
-        </tr>
+                  <IconX size={15} />
+                </IconButton>
+              </div>
+            </li>
+          ))}
+        </ul>
       )}
-    </>
+      {assigning && (
+        <div className="rounded-b-xl border-t border-brand-100 bg-brand-50/50 px-3 py-3">
+          <AssignForm block={block} floor={floor} onDone={onAssign} />
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -451,7 +506,7 @@ export function QtyInput({
       onChange={(e) => setV(e.target.value.replace(/[^\d]/g, ""))}
       onBlur={commit}
       onKeyDown={(e) => e.key === "Enter" && commit()}
-      className="w-20 text-right"
+      className="num h-8 w-20 text-right"
     />
   );
 }
@@ -511,9 +566,9 @@ export function PackQtyInput({
         onKeyDown={(e) =>
           e.key === "Enter" && (e.target as HTMLInputElement).blur()
         }
-        className="w-14 text-right"
+        className="num h-8 w-14 text-right"
       />
-      <span className="text-xs text-slate-500">{suffix}</span>
+      <span className="whitespace-nowrap text-[11px] text-slate-500">{suffix}</span>
     </label>
   );
   return (
@@ -535,7 +590,7 @@ export function PackQtyInput({
         "pcs",
       )}
       <span
-        className="whitespace-nowrap text-sm font-semibold tabular-nums"
+        className="num whitespace-nowrap rounded-md bg-slate-50 px-1.5 py-0.5 text-sm font-semibold text-slate-900 ring-1 ring-inset ring-slate-200"
         aria-label={label}
       >
         = {total.toLocaleString()}
@@ -571,7 +626,7 @@ function AddQtyFields({
         value={v}
         onFocus={(e) => e.currentTarget.select()}
         onChange={(e) => set(digitsOnly(e.target.value))}
-        className="w-20"
+        className="num w-24"
         aria-label={aria}
       />
     </Field>
@@ -582,9 +637,9 @@ function AddQtyFields({
     <>
       {field(`Packs (×${packSize})`, packs, setPacks, "Packs to assign")}
       {field("Loose units", loose, setLoose, "Loose units to assign")}
-      <div className="pb-1.5 text-sm">
+      <div className="pb-2 text-sm text-slate-600">
         ={" "}
-        <strong className="tabular-nums">
+        <strong className="num text-slate-900">
           {packTotal(
             Number(packs || 0),
             Number(loose || 0),
@@ -660,37 +715,30 @@ function AssignForm({
 
   return (
     <form
-      className="flex flex-col gap-2"
+      className="flex flex-col gap-3"
       onSubmit={(e) => {
         e.preventDefault();
         submit();
       }}
     >
-      <div className="flex gap-3 text-xs font-medium">
-        <label className="flex items-center gap-1">
-          <input
-            type="radio"
-            checked={mode === "existing"}
-            onChange={() => setMode("existing")}
-          />{" "}
-          Existing product
-        </label>
-        <label className="flex items-center gap-1">
-          <input
-            type="radio"
-            checked={mode === "new"}
-            onChange={() => setMode("new")}
-          />{" "}
-          New product
-        </label>
-      </div>
+      <Segmented
+        size="sm"
+        value={mode}
+        onChange={setMode}
+        ariaLabel="Product source"
+        className="self-start"
+        options={[
+          { id: "existing", label: "Existing product" },
+          { id: "new", label: "New product" },
+        ]}
+      />
       {mode === "existing" ? (
         <div className="flex flex-col gap-1 text-xs font-medium text-slate-600">
           Product
           <ProductPicker products={products} value={resolve() ?? null} onChange={setPicked} autoFocus />
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-2.5">
           <Field label="SKU">
             <Input
               value={draft.sku}
@@ -738,7 +786,7 @@ function AssignForm({
           </Field>
         </div>
       )}
-      <div className="flex flex-wrap items-end gap-2">
+      <div className="flex flex-wrap items-end gap-2.5">
         <AddQtyFields
           packSize={packSize}
           packs={packs}
@@ -746,7 +794,7 @@ function AssignForm({
           setPacks={setPacks}
           setLoose={setLoose}
         />
-        <Button type="submit" variant="primary">
+        <Button type="submit" variant="primary" className="ml-auto" icon={<IconCheck size={16} />}>
           Assign to {locationCode(block, floor)}
         </Button>
       </div>

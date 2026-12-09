@@ -40,6 +40,13 @@ cd android && ./gradlew assembleDebug   # → android/app/build/outputs/apk/debu
 
 After changing web code, always run `npm run build && npx cap sync android` before building the APK. The launcher icon (adaptive, with an Android 13 themed/monochrome layer) and splash screens are committed PNGs in `android/app/src/main/res`; `assets/` holds the source images.
 
+## Interface
+
+- **Design system**: deep-violet accent on cool-gray surfaces, white cards with subtle borders, green/amber/red for success/warning/danger, tabular numerals for quantities, SKUs and measurements. Tokens live in `src/index.css` (`@theme`), shared components in `src/components/ui.tsx` (buttons, inputs, selects, segmented controls, collapsible sections, cards, stats, badges, callouts, dialog/bottom sheet), icons in `src/components/icons.tsx` (inline SVG, no icon dependency).
+- **Navigation**: a sidebar on desktop (with the layout switcher and save status), an icon rail on tablets, and a top bar + bottom navigation on phones. The bottom navigation hides while typing and during picking.
+- **Confirmations**: destructive actions (delete block/layout/product/list, discard session, restore backup, clear data) ask in an in-app dialog (`src/components/confirm.tsx`) instead of the browser's `confirm()`.
+- **Keyboard shortcuts on the map** (desktop): `V` select, `B` block, `A` aisle, `W` wall, `E` erase, `I` entrance, `O` exit, `Esc` back to Select / close the panel, `Delete` removes the selection.
+
 ## Workflow
 
 1. **Warehouse Map** — a top-down grid editor.
@@ -50,20 +57,21 @@ After changing web code, always run `npm run build && npx cap sync android` befo
    - The map always fits the screen: **pinch with two fingers** (or scroll the mouse wheel) to zoom, drag with two fingers — or drag empty floor with *Select / Move* — to move around; *Fit* resets the view.
    - The **units button** in the map's top-left corner shows the total stock of the layout; tap it for every product with its blocks/floors and quantities (by product or by block).
    - *Floors per new block* (chosen when creating a layout, changeable under *Layout*) sets how many floors each newly drawn block gets (default 3).
-   - Resize the grid (under *Layout* on phones) and keep several layouts (switch in the header). On phones the block panel opens as a bottom sheet.
-   - Block states: empty (dashed), has products (blue), selected (indigo outline), on route (amber), current destination (green, pulsing), completed (light green).
-2. **Block panel** — *Copy block*: enter a column step, row step and number of copies (e.g. Column + 2, Row + 0, Copies 1 puts a copy two columns to the right); copies get the next free IDs and the same size, floors and product quantities. A green/red preview shows on the map; nothing is created if any copy would overlap or fall outside the grid. Floors table with location codes (`A-F1`, `A-F2`…). For a product with units per pack (e.g. 12) stock is entered as packs + loose pieces and stored as the total in units: 56 packs + 6 = 678, 100 packs = 1200. Packs are also shown in the stock totals and in Worker Mode. Add/remove/rename floors, assign existing or new products to a floor with a quantity, edit quantities inline, remove products, search within the block.
-3. **Products** — catalogue (SKU, barcode, name, category, **units per pack**). *Import products (.json)* adds products from a file like `{"products":[{"sku":"8809260947153","name":"Cheese Ball 42g"}]}` (or a plain array); SKUs that already exist are left unchanged and no stock is created with total stock and every location. A product can have stock on several floors/blocks; each is a separate inventory record.
-4. **Import Picking List** — upload `.xlsx`, `.xls` or `.csv` (or use the built-in sample). Preview → map columns (auto-suggested from headers) → match. Each row shows its status:
+   - Resize the grid, rename or delete the layout, and set floors per new block under *Layout*; keep several layouts (switch in the sidebar / top bar). On phones the block panel opens as a bottom sheet.
+   - A mode strip shows whether you are selecting or **editing** (drawing tools): editing tints the strip and frames the map in violet; *Done* (or `Esc`) returns to Select.
+   - Block states: empty (dashed), has stock (violet tint), selected (violet outline with corner handles and halo), on route (violet), current destination (green, pulsing), completed (light green). Aisles are sand-coloured, walls hatched charcoal, entrances green `IN`, exits red `OUT`. Grid lines are stronger every 5 cells.
+2. **Block panel** — sections: block ID and stats, *Position & size*, *Floors & stock*, *Copy block* (collapsed; its preview shows only while open) and delete. *Copy block*: enter a column step, row step and number of copies (e.g. Column + 2, Row + 0, Copies 1 puts a copy two columns to the right); copies get the next free IDs and the same size, floors and product quantities. A green/red preview shows on the map; nothing is created if any copy would overlap or fall outside the grid. Floors table with location codes (`A-F1`, `A-F2`…). For a product with units per pack (e.g. 12) stock is entered as packs + loose pieces and stored as the total in units: 56 packs + 6 = 678, 100 packs = 1200. Packs are also shown in the stock totals and in Worker Mode. Add/remove/rename floors, assign existing or new products to a floor with a quantity, edit quantities inline, remove products, search within the block.
+3. **Products** — catalogue (SKU, barcode, name, category, **units per pack**). *Import products (.json)* adds products from a file like `{"products":[{"sku":"8809260947153","name":"Cheese Ball 42g"}]}` (or a plain array); SKUs that already exist are left unchanged and no stock is created. A table (cards on phones) shows each product with SKU/barcode, total stock with its pack breakdown and every location; filter by search, stock status and category chips. A product can have stock on several floors/blocks; each is a separate inventory record.
+4. **Import Picking List** — a six-step flow with a step bar (1 Upload, 2 Preview, 3 Map columns, 4 Resolve products, 5 Validate quantities & locations, 6 Confirm & create); steps with open problems show a red count. Upload `.xlsx`, `.xls` or `.csv` (or use the built-in sample); columns are auto-suggested from headers. Rows can be filtered by Errors / Warnings / Ready / Excluded. Each row shows its status:
    - matched by SKU (or barcode; or exact name only when the file has no SKU),
    - **unknown SKU** → pick the product manually (name matches are only *suggested*),
    - **no registered location** → register one inline or exclude the row,
    - **stored in several locations** → choose one, or press *Auto-choose* (prefers blocks already on the route, splits if one location lacks stock),
    - invalid quantity → edit it; stock shortfalls are warnings.
    The list can only be created once every row is resolved or excluded. Locations are never guessed.
-5. **Picking Route** — choose list, entrance and exit. Shows the path on the blueprint with numbered stops, total walking distance, block count, and per-stop floor-by-floor instructions. Walking legs and floor picks are shown separately.
-6. **Worker Mode** — one stop at a time: `STOP 1 — BLOCK A`, then large rows like *Floor 1 — Sweet Snack 001 — Collect 5* with **Collected** / **Skip** buttons. *Complete block*, *Next block*, *Previous block*, a progress bar, the live map, and a finish screen listing anything skipped with *Go back to Block X*. Sessions are saved continuously; unfinished ones can be resumed after a reload from the Worker Mode screen.
-7. **Settings** — metres per grid cell, “walk on aisles only”, JSON backup export/restore, add sample data, clear all data.
+5. **Picking Route** — choose list, entrance and exit. Shows the path on a zoomable blueprint with numbered stops, total walking distance, block count, floors and units, and a timeline from the entrance (`IN`) through the numbered stops (picks grouped floor by floor) to the exit (`OUT`), with the walking distance of each leg. Tap a stop or block to highlight its leg.
+6. **Worker Mode** — mobile-first, without the app navigation while picking. One stop at a time: `STOP 1 of 4 · BLOCK A`, then large rows like *Floor 1 — Sweet Snack 001 — Collect 5* with **Collected** / **Skip** buttons. *Complete block*, *Next*, *Previous* in a bar at the bottom of the screen, a progress bar, the live map (a *Live map* tab on phones), and a finish screen listing anything skipped with *Go back to Block X*. Sessions are saved continuously; unfinished ones can be resumed after a reload from the Worker Mode screen.
+7. **Settings** — grouped into *Warehouse configuration* (layout name, floors per new block), *Map preferences* (legend, stored on the device), *Walking distance & routing* (metres per grid cell, “walk on aisles only”), *Backup & restore* (JSON export/restore) and *Sample data & reset*.
 
 ## Data model
 
@@ -95,9 +103,9 @@ src/
   domain/      pure logic + tests (types, grid/A*, routing, matching, spreadsheet, sample data)
   db/          IndexedDB schema and batched writes
   store/       Zustand stores (app data with write-behind persistence, UI, import draft)
-  components/  Blueprint SVG, block panel, UI primitives
+  components/  Blueprint SVG, zoom/pan viewport, block panel, UI primitives, icons, confirm dialog
   pages/       Map, Products, Import, Route, Worker, Settings
-e2e/           Playwright end-to-end tests
+e2e/           Playwright end-to-end tests (desktop workflow + phone layout)
 ```
 
 ## Known limitations

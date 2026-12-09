@@ -1,3 +1,4 @@
+import { IconFit, IconMinus, IconPlus } from './icons';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { cx } from './ui';
 
@@ -226,7 +227,8 @@ export function ZoomPan(props: ZoomPanProps) {
     <div
       ref={boxRef}
       data-testid="map-viewport"
-      className={cx('relative touch-none select-none overflow-hidden bg-slate-100', props.className)}
+      className={cx('relative touch-none select-none overflow-hidden bg-[#f0f0f4]', props.className)}
+      style={{ backgroundImage: 'radial-gradient(#d6d6e0 1px, transparent 1px)', backgroundSize: '16px 16px' }}
       onPointerDownCapture={onDown}
       onPointerMoveCapture={onMove}
       onPointerUpCapture={onUp}
@@ -239,21 +241,27 @@ export function ZoomPan(props: ZoomPanProps) {
         {props.children}
       </div>
       {props.overlay}
-      <div data-zoompan-ui className="absolute right-3 top-3 flex items-center gap-0.5 rounded-xl bg-white/95 p-1 shadow-lg ring-1 ring-slate-200 backdrop-blur">
+      <div
+        data-zoompan-ui
+        className="absolute right-2.5 top-2.5 flex items-center rounded-lg bg-white/95 p-0.5 shadow-pop ring-1 ring-slate-200/90 backdrop-blur"
+      >
         <ZoomBtn label="Zoom out" onClick={() => zoomAt(1 / 1.25)}>
-          −
+          <IconMinus size={16} />
         </ZoomBtn>
-        <span className="w-12 text-center text-xs font-semibold tabular-nums text-slate-600" data-testid="zoom-level">
+        <span className="num w-11 text-center text-[11px] font-semibold text-slate-600" data-testid="zoom-level">
           {pct}%
         </span>
         <ZoomBtn label="Zoom in" onClick={() => zoomAt(1.25)}>
-          +
+          <IconPlus size={16} />
         </ZoomBtn>
+        <span className="mx-0.5 h-5 w-px bg-slate-200" />
         <button
           type="button"
           onClick={fit}
-          className="ml-0.5 h-9 rounded-lg px-2.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 active:bg-indigo-100"
+          title="Fit the whole layout"
+          className="flex h-8 items-center gap-1 rounded-md px-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 active:bg-slate-200"
         >
+          <IconFit size={15} />
           Fit
         </button>
       </div>
@@ -267,7 +275,8 @@ function ZoomBtn({ label, onClick, children }: { label: string; onClick: () => v
       type="button"
       aria-label={label}
       onClick={onClick}
-      className="flex h-9 w-9 items-center justify-center rounded-lg text-xl font-semibold text-slate-700 hover:bg-slate-100 active:bg-slate-200"
+      title={label}
+      className="flex h-8 w-8 items-center justify-center rounded-md text-slate-700 hover:bg-slate-100 active:bg-slate-200"
     >
       {children}
     </button>

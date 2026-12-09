@@ -66,8 +66,11 @@ export function useSheetKeyboard(ref: RefObject<HTMLElement | null>, open: boole
   if (!open || wide) return {};
   const visible = vv.height;
   return {
-    bottom: vv.keyboard,
-    maxHeight: vv.keyboardOpen ? `calc(${visible}px - var(--header-h, 49px) - 8px)` : `${Math.round(visible * 0.62)}px`,
+    // Above the keyboard when it overlays the page, else above the bottom navigation (hidden while typing).
+    bottom: vv.keyboard || 'var(--bottomnav-h, 0px)',
+    maxHeight: vv.keyboardOpen
+      ? `calc(${visible}px - var(--header-h, 52px) - 8px)`
+      : `calc(${Math.round(visible * 0.62)}px - var(--bottomnav-h, 0px) / 2)`,
   };
 }
 

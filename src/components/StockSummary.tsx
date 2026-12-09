@@ -3,7 +3,8 @@ import { floorLabel, locationCode, sortFloors } from '../domain/location';
 import { formatPacks, packSizeOf } from '../domain/packs';
 import type { Block, Warehouse } from '../domain/types';
 import { useStore } from '../store/useStore';
-import { Badge, Input, cx } from './ui';
+import { IconBox, IconX } from './icons';
+import { Badge, IconButton, SearchInput, Segmented, cx } from './ui';
 
 interface Loc {
   blockId: string;
@@ -95,20 +96,17 @@ export function StockSummaryButton({
         data-testid="stock-total-button"
         onClick={() => setOpen(true)}
         className={cx(
-          'flex items-center gap-2 rounded-xl bg-white/95 px-3 py-2 text-left shadow-lg ring-1 ring-slate-200 backdrop-blur hover:bg-white active:scale-[0.98]',
+          'flex items-center gap-2.5 rounded-lg bg-white/95 py-1.5 pl-1.5 pr-3 text-left shadow-pop ring-1 ring-slate-200/90 backdrop-blur transition-colors hover:bg-white active:bg-slate-50',
           className,
         )}
       >
-        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-white">
-          <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-            <path d="M21 8 12 3 3 8v8l9 5 9-5z" />
-            <path d="M3 8l9 5 9-5M12 13v8" />
-          </svg>
+        <span className="flex h-8 w-8 items-center justify-center rounded-md bg-brand-50 text-brand-700 ring-1 ring-inset ring-brand-200/70">
+          <IconBox size={17} />
         </span>
         <span className="leading-tight">
-          <span className="block text-sm font-bold tabular-nums text-slate-900">{sum.units.toLocaleString()} units</span>
+          <span className="num block text-[13px] font-semibold text-slate-900">{sum.units.toLocaleString()} units</span>
           <span className="block text-[11px] text-slate-500">
-            {sum.skuCount} products · Details
+            {sum.skuCount} products · <span className="font-medium text-brand-700">Details</span>
           </span>
         </span>
       </button>
@@ -167,44 +165,42 @@ function StockSummaryDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 sm:items-center sm:p-4" onClick={onClose}>
+    <div className="anim-fade fixed inset-0 z-50 flex items-end justify-center bg-slate-950/40 backdrop-blur-[2px] sm:items-center sm:p-4" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Stock in this layout"
         data-testid="stock-summary"
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[88dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl"
+        className="anim-sheet flex max-h-[88dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-2xl bg-white shadow-pop sm:rounded-2xl"
       >
-        <div className="mx-auto mt-2 h-1.5 w-10 rounded-full bg-slate-300 sm:hidden" />
-        <header className="flex items-start gap-3 border-b border-slate-200 px-4 py-3">
+        <div className="mx-auto mt-2 h-1 w-9 rounded-full bg-slate-300 sm:hidden" />
+        <header className="flex items-start gap-3 px-5 pb-1 pt-4">
           <div className="min-w-0 flex-1">
-            <h2 className="text-lg font-bold">Total stock</h2>
+            <h2 className="text-base font-semibold tracking-tight text-slate-900">Total stock</h2>
             <p className="truncate text-sm text-slate-500">{warehouse.name}</p>
           </div>
-          <button type="button" aria-label="Close" onClick={onClose} className="rounded-lg px-2 py-1 text-xl text-slate-500 hover:bg-slate-100">
-            ✕
-          </button>
+          <IconButton label="Close" size="sm" onClick={onClose} className="-mr-1.5">
+            <IconX size={18} />
+          </IconButton>
         </header>
-        <div className="grid grid-cols-3 gap-2 px-4 pt-3">
+        <div className="grid grid-cols-3 gap-2 px-5 pt-3">
           <Stat label="Total units" value={sum.units.toLocaleString()} />
           <Stat label="Products" value={String(sum.skuCount)} />
           <Stat label="Blocks used" value={String(sum.byBlock.length)} />
         </div>
-        <div className="flex flex-col gap-2 border-b border-slate-200 px-4 py-3">
-          <div className="grid grid-cols-2 rounded-lg bg-slate-100 p-1 text-sm font-medium">
-            {(['product', 'block'] as const).map((t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => setTab(t)}
-                className={cx('rounded-md py-1.5', tab === t ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500')}
-              >
-                By {t}
-              </button>
-            ))}
-          </div>
-          <Input type="search" placeholder="Search SKU, name or location…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search stock" />
+        <div className="flex flex-col gap-2 border-b border-slate-200/80 px-5 py-3">
+          <Segmented
+            value={tab}
+            onChange={setTab}
+            ariaLabel="Group stock"
+            className="w-full"
+            options={[
+              { id: 'product', label: 'By product', count: sum.skuCount },
+              { id: 'block', label: 'By block', count: sum.byBlock.length },
+            ]}
+          />
+          <SearchInput placeholder="Search SKU, name or location…" value={q} onValueChange={setQ} aria-label="Search stock" />
         </div>
         <div className="flex-1 overflow-y-auto">
           {sum.recordCount === 0 ? (
@@ -225,7 +221,7 @@ function StockSummaryDialog({
                         </span>
                       </span>
                       <span className="text-right">
-                        <span className="block text-base font-bold tabular-nums">{p.total.toLocaleString()}</span>
+                        <span className="block text-base font-bold num">{p.total.toLocaleString()}</span>
                         {p.packSize > 1 && <span className="block whitespace-nowrap text-[11px] text-slate-500">{formatPacks(p.total, p.packSize)}</span>}
                       </span>
                     </button>
@@ -238,11 +234,11 @@ function StockSummaryDialog({
                             </Badge>
                             <span className="flex-1 truncate text-slate-500">{l.floorName}</span>
                             <span className="text-right">
-                              <span className="font-semibold tabular-nums">{l.quantity.toLocaleString()}</span>
+                              <span className="font-semibold num">{l.quantity.toLocaleString()}</span>
                               {p.packSize > 1 && <span className="ml-1 text-[11px] text-slate-500">({formatPacks(l.quantity, p.packSize)})</span>}
                             </span>
                             {onPickBlock && (
-                              <button type="button" onClick={() => onPickBlock(l.blockId)} className="rounded px-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-50">
+                              <button type="button" onClick={() => onPickBlock(l.blockId)} className="rounded px-1.5 text-xs font-medium text-brand-700 hover:bg-brand-50">
                                 Show
                               </button>
                             )}
@@ -263,7 +259,7 @@ function StockSummaryDialog({
                     <span className="font-bold">Block {b.block.code}</span>
                     <span className="flex-1 text-xs text-slate-500">{b.total.toLocaleString()} units</span>
                     {onPickBlock && (
-                      <button type="button" onClick={() => onPickBlock(b.block.id)} className="rounded px-2 py-0.5 text-xs font-medium text-indigo-700 hover:bg-indigo-50">
+                      <button type="button" onClick={() => onPickBlock(b.block.id)} className="rounded px-2 py-0.5 text-xs font-medium text-brand-700 hover:bg-brand-50">
                         Open block
                       </button>
                     )}
@@ -285,7 +281,7 @@ function StockSummaryDialog({
                                 {i.name} <span className="text-xs text-slate-400">{i.sku}</span>
                               </span>
                               <span className="text-right">
-                                <span className="font-semibold tabular-nums">{i.quantity.toLocaleString()}</span>
+                                <span className="font-semibold num">{i.quantity.toLocaleString()}</span>
                                 {i.packSize > 1 && <span className="ml-1 text-[11px] text-slate-500">({formatPacks(i.quantity, i.packSize)})</span>}
                               </span>
                             </div>
@@ -306,9 +302,9 @@ function StockSummaryDialog({
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl bg-slate-50 px-3 py-2 ring-1 ring-slate-200">
-      <div className="text-lg font-bold tabular-nums">{value}</div>
-      <div className="text-[11px] uppercase tracking-wide text-slate-500">{label}</div>
+    <div className="rounded-lg bg-slate-50 px-3 py-2 ring-1 ring-inset ring-slate-200/70">
+      <div className="num text-lg font-semibold tracking-tight text-slate-900">{value}</div>
+      <div className="text-[11px] font-medium text-slate-500">{label}</div>
     </div>
   );
 }

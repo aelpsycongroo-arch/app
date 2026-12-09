@@ -1,4 +1,4 @@
-import { useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useId, useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import type { Block, GridPoint, Warehouse } from '../domain/types';
 
 export interface BlueprintPath {
@@ -30,20 +30,43 @@ export interface BlueprintProps {
   onCellUp?: (cell: GridPoint, e: ReactPointerEvent<SVGSVGElement>) => void;
   onBlockClick?: (block: Block) => void;
   cursor?: string;
+  /** Layout editing is active: grid lines are drawn stronger. */
+  editing?: boolean;
   children?: ReactNode;
 }
 
 const COLORS = {
-  empty: { fill: '#ffffff', stroke: '#94a3b8', text: '#475569' },
-  stocked: { fill: '#e0f2fe', stroke: '#0284c7', text: '#075985' },
-  route: { fill: '#fef3c7', stroke: '#d97706', text: '#92400e' },
-  done: { fill: '#dcfce7', stroke: '#16a34a', text: '#166534' },
-  current: { fill: '#22c55e', stroke: '#15803d', text: '#ffffff' },
+  empty: { fill: '#ffffff', stroke: '#a1a1b3', text: '#52525e' },
+  stocked: { fill: '#f1edff', stroke: '#7c5ce6', text: '#3b2179' },
+  route: { fill: '#ede9fe', stroke: '#6d3fe0', text: '#3b2179' },
+  done: { fill: '#e7f6ee', stroke: '#22a05a', text: '#14532d' },
+  current: { fill: '#16a34a', stroke: '#166534', text: '#ffffff' },
 };
+const FLOOR = '#ffffff';
+const AISLE = '#f6efdc';
+const WALL = '#3a3a46';
+const BRAND = '#6d3fe0';
+
+/** Ignores the compatibility mouse events (mousedown/mouseup/click) a touch produces right after it ends. */
+function swallowGhostClicks() {
+  const types = ['mousedown', 'mouseup', 'click'] as const;
+  const done = () => {
+    window.clearTimeout(timer);
+    types.forEach((t) => document.removeEventListener(t, stop, true));
+  };
+  const stop = (e: Event) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.type === 'click') done(); // the click ends the emulated sequence
+  };
+  types.forEach((t) => document.addEventListener(t, stop, true));
+  const timer = window.setTimeout(done, 300);
+}
 
 export function Blueprint(props: BlueprintProps) {
   const { warehouse: w, blocks, cellPx = 32 } = props;
   const svgRef = useRef<SVGSVGElement>(null);
+  const uid = useId().replace(/:/g, '');
 
   const toCell = (e: ReactPointerEvent<SVGSVGElement>): GridPoint => {
     const r = svgRef.current!.getBoundingClientRect();
@@ -56,6 +79,7 @@ export function Blueprint(props: BlueprintProps) {
     const [x, y] = k.split(',').map(Number);
     return { x, y, kind };
   });
+  const editing = !!props.editing;
 
   return (
     <svg
@@ -72,42 +96,73 @@ export function Blueprint(props: BlueprintProps) {
         props.onCellDown(toCell(e), e);
       }}
       onPointerMove={(e) => props.onCellMove?.(toCell(e), e)}
-      onPointerUp={(e) => props.onCellUp?.(toCell(e), e)}
+      onPointerUp={(e) => {
+        if (!props.onCellUp) return;
+        // A tap can open a panel under the finger; the browser's follow-up mouse events would land on it.
+        if (e.pointerType === 'touch') swallowGhostClicks();
+        props.onCellUp(toCell(e), e);
+      }}
     >
       <defs>
-        <pattern id="grid" width="1" height="1" patternUnits="userSpaceOnUse">
-          <path d="M 1 0 L 0 0 0 1" fill="none" stroke="#e2e8f0" strokeWidth="0.04" />
+        <pattern id={`grid-${uid}`} width="1" height="1" patternUnits="userSpaceOnUse">
+          <path d="M 1 0 L 0 0 0 1" fill="none" stroke={editing ? '#dcd6f2' : '#ececf3'} strokeWidth={editing ? 0.045 : 0.035} />
         </pattern>
-        <pattern id="wall-hatch" width="0.35" height="0.35" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-          <rect width="0.35" height="0.35" fill="#475569" />
-          <line x1="0" y1="0" x2="0" y2="0.35" stroke="#334155" strokeWidth="0.15" />
+        <pattern id={`grid5-${uid}`} width="5" height="5" patternUnits="userSpaceOnUse">
+          <path d="M 5 0 L 0 0 0 5" fill="none" stroke={editing ? '#c4b8ee' : '#dcdce6'} strokeWidth={0.06} />
+        </pattern>
+        <pattern id={`wall-${uid}`} width="0.3" height="0.3" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <rect width="0.3" height="0.3" fill={WALL} />
+          <line x1="0" y1="0" x2="0" y2="0.3" stroke="#272731" strokeWidth="0.12" />
         </pattern>
       </defs>
-      <rect width={w.width} height={w.height} fill="#f8fafc" />
+      <rect width={w.width} height={w.height} fill={FLOOR} />
       {cells.map((c) =>
         c.kind === 'aisle' ? (
-          <rect key={`${c.x},${c.y}`} x={c.x} y={c.y} width={1} height={1} fill="#fef9c3" />
+          <rect key={`${c.x},${c.y}`} x={c.x} y={c.y} width={1.002} height={1.002} fill={AISLE} />
         ) : (
-          <rect key={`${c.x},${c.y}`} x={c.x} y={c.y} width={1} height={1} fill="url(#wall-hatch)" />
+          <rect key={`${c.x},${c.y}`} x={c.x} y={c.y} width={1.002} height={1.002} fill={`url(#wall-${uid})`} />
         ),
       )}
-      <rect width={w.width} height={w.height} fill="url(#grid)" />
-      <rect width={w.width} height={w.height} fill="none" stroke="#64748b" strokeWidth="0.08" />
+      <rect width={w.width} height={w.height} fill={`url(#grid-${uid})`} pointerEvents="none" />
+      <rect width={w.width} height={w.height} fill={`url(#grid5-${uid})`} pointerEvents="none" />
+      <rect
+        x={0.03}
+        y={0.03}
+        width={w.width - 0.06}
+        height={w.height - 0.06}
+        fill="none"
+        stroke={editing ? BRAND : '#71717f'}
+        strokeOpacity={editing ? 0.55 : 1}
+        strokeWidth={0.06}
+        rx={0.08}
+      />
 
       {(props.paths ?? []).map((p, i) =>
         p.points.length > 1 ? (
-          <polyline
-            key={i}
-            points={p.points.map((pt) => `${pt.x + 0.5},${pt.y + 0.5}`).join(' ')}
-            fill="none"
-            stroke={p.variant === 'active' ? '#16a34a' : p.variant === 'done' ? '#94a3b8' : '#f59e0b'}
-            strokeWidth={p.variant === 'active' ? 0.22 : 0.15}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeDasharray={p.variant === 'active' ? '0.5 0.5' : p.variant === 'done' ? '0.2 0.2' : undefined}
-            className={p.variant === 'active' ? 'path-march' : undefined}
-            opacity={p.variant === 'done' ? 0.7 : 0.95}
-          />
+          <g key={i}>
+            {p.variant !== 'done' && (
+              <polyline
+                points={p.points.map((pt) => `${pt.x + 0.5},${pt.y + 0.5}`).join(' ')}
+                fill="none"
+                stroke="#ffffff"
+                strokeWidth={p.variant === 'active' ? 0.42 : 0.32}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                opacity={0.9}
+              />
+            )}
+            <polyline
+              points={p.points.map((pt) => `${pt.x + 0.5},${pt.y + 0.5}`).join(' ')}
+              fill="none"
+              stroke={p.variant === 'active' ? '#16a34a' : p.variant === 'done' ? '#a1a1b3' : '#7c5ce6'}
+              strokeWidth={p.variant === 'active' ? 0.24 : 0.16}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeDasharray={p.variant === 'active' ? '0.5 0.5' : p.variant === 'done' ? '0.18 0.2' : undefined}
+              className={p.variant === 'active' ? 'path-march' : undefined}
+              opacity={p.variant === 'done' ? 0.8 : 0.95}
+            />
+          </g>
         ) : null,
       )}
 
@@ -125,53 +180,90 @@ export function Blueprint(props: BlueprintProps) {
         const c = COLORS[state];
         const selected = props.selectedBlockId === b.id;
         const stop = props.stopNumbers?.get(b.id);
-        const fontSize = Math.min(0.7, Math.max(0.35, Math.min(b.w, b.h) * 0.45));
+        const dim = props.routeBlockIds && state === 'empty';
+        const fontSize = Math.min(0.72, Math.max(0.36, Math.min(b.w, b.h) * 0.42));
+        const showFloors = b.h >= 2 || b.w >= 3;
         return (
           <g
             key={b.id}
             data-testid={`block-${b.code}`}
             data-state={state}
+            data-selected={selected || undefined}
             onClick={props.onBlockClick ? () => props.onBlockClick!(b) : undefined}
             style={props.onBlockClick ? { cursor: 'pointer' } : undefined}
+            opacity={dim ? 0.55 : 1}
           >
+            {selected && (
+              <rect
+                x={b.x - 0.16}
+                y={b.y - 0.16}
+                width={b.w + 0.32}
+                height={b.h + 0.32}
+                rx={0.3}
+                fill={BRAND}
+                fillOpacity={0.1}
+                stroke={BRAND}
+                strokeOpacity={0.28}
+                strokeWidth={0.18}
+                pointerEvents="none"
+              />
+            )}
             <rect
-              x={b.x + 0.06}
-              y={b.y + 0.06}
-              width={b.w - 0.12}
-              height={b.h - 0.12}
-              rx={0.15}
-              fill={c.fill}
-              stroke={c.stroke}
-              strokeWidth={state === 'empty' ? 0.05 : 0.08}
-              strokeDasharray={state === 'empty' ? '0.2 0.12' : undefined}
+              x={b.x + 0.07}
+              y={b.y + 0.07}
+              width={b.w - 0.14}
+              height={b.h - 0.14}
+              rx={0.16}
+              fill={selected && state === 'empty' ? '#faf8ff' : c.fill}
+              stroke={selected ? BRAND : c.stroke}
+              strokeWidth={selected ? 0.11 : state === 'empty' ? 0.05 : 0.07}
+              strokeDasharray={state === 'empty' && !selected ? '0.18 0.12' : undefined}
             />
             {isCurrent && (
-              <rect x={b.x - 0.08} y={b.y - 0.08} width={b.w + 0.16} height={b.h + 0.16} rx={0.25} fill="none" stroke="#16a34a" strokeWidth={0.14} className="pulse-ring" />
+              <rect x={b.x - 0.1} y={b.y - 0.1} width={b.w + 0.2} height={b.h + 0.2} rx={0.28} fill="none" stroke="#16a34a" strokeWidth={0.14} className="pulse-ring" />
             )}
-            {selected && (
-              <rect x={b.x - 0.04} y={b.y - 0.04} width={b.w + 0.08} height={b.h + 0.08} rx={0.2} fill="none" stroke="#4f46e5" strokeWidth={0.12} />
-            )}
+            {selected &&
+              [
+                [b.x + 0.07, b.y + 0.07],
+                [b.x + b.w - 0.07, b.y + 0.07],
+                [b.x + 0.07, b.y + b.h - 0.07],
+                [b.x + b.w - 0.07, b.y + b.h - 0.07],
+              ].map(([hx, hy], i) => (
+                <rect key={i} x={hx - 0.11} y={hy - 0.11} width={0.22} height={0.22} rx={0.04} fill="#fff" stroke={BRAND} strokeWidth={0.06} pointerEvents="none" />
+              ))}
             <text
               x={b.x + b.w / 2}
-              y={b.y + b.h / 2}
+              y={b.y + b.h / 2 - (showFloors ? fontSize * 0.18 : 0)}
               textAnchor="middle"
               dominantBaseline="central"
               fontSize={fontSize}
               fontWeight={700}
-              fill={c.text}
+              letterSpacing={-0.01}
+              fill={selected && state !== 'current' ? '#3b2179' : c.text}
               pointerEvents="none"
+              style={{ fontFeatureSettings: '"tnum"' }}
             >
               {b.code}
             </text>
-            {b.h >= 2 || b.w >= 3 ? (
-              <text x={b.x + b.w / 2} y={b.y + b.h / 2 + fontSize * 0.85} textAnchor="middle" dominantBaseline="central" fontSize={0.28} fill={c.text} opacity={0.8} pointerEvents="none">
-                {b.floors.length}F
+            {showFloors ? (
+              <text
+                x={b.x + b.w / 2}
+                y={b.y + b.h / 2 + fontSize * 0.72}
+                textAnchor="middle"
+                dominantBaseline="central"
+                fontSize={0.26}
+                fontWeight={500}
+                fill={c.text}
+                opacity={0.7}
+                pointerEvents="none"
+              >
+                {b.floors.length} {b.floors.length === 1 ? 'floor' : 'floors'}
               </text>
             ) : null}
             {stop !== undefined && (
               <g pointerEvents="none">
-                <circle cx={b.x + 0.1} cy={b.y + 0.1} r={0.36} fill={isCurrent ? '#15803d' : '#d97706'} stroke="#fff" strokeWidth={0.06} />
-                <text x={b.x + 0.1} y={b.y + 0.12} textAnchor="middle" dominantBaseline="central" fontSize={0.4} fontWeight={700} fill="#fff">
+                <circle cx={b.x + 0.12} cy={b.y + 0.12} r={0.38} fill={isCurrent ? '#15803d' : state === 'done' ? '#22a05a' : '#5b2fc4'} stroke="#fff" strokeWidth={0.07} />
+                <text x={b.x + 0.12} y={b.y + 0.135} textAnchor="middle" dominantBaseline="central" fontSize={0.38} fontWeight={700} fill="#fff">
                   {stop}
                 </text>
               </g>
@@ -184,20 +276,23 @@ export function Blueprint(props: BlueprintProps) {
         const entrance = p.kind === 'entrance';
         const active = props.activePointIds?.has(p.id);
         const selected = props.selectedPointId === p.id;
+        const color = entrance ? '#059669' : '#dc2626';
         return (
-          <g key={p.id} data-testid={`point-${p.label}`} pointerEvents="none">
-            <rect
-              x={p.x + 0.08}
-              y={p.y + 0.08}
-              width={0.84}
-              height={0.84}
-              rx={0.2}
-              fill={entrance ? '#059669' : '#dc2626'}
-              opacity={props.activePointIds && !active ? 0.45 : 1}
-              stroke={selected ? '#4f46e5' : '#fff'}
-              strokeWidth={selected ? 0.12 : 0.05}
+          <g key={p.id} data-testid={`point-${p.label}`} pointerEvents="none" opacity={props.activePointIds && !active ? 0.4 : 1}>
+            {(selected || active) && (
+              <rect x={p.x - 0.1} y={p.y - 0.1} width={1.2} height={1.2} rx={0.32} fill={selected ? BRAND : color} fillOpacity={0.16} stroke={selected ? BRAND : color} strokeOpacity={0.5} strokeWidth={0.07} />
+            )}
+            <rect x={p.x + 0.08} y={p.y + 0.08} width={0.84} height={0.84} rx={0.22} fill={color} stroke="#fff" strokeWidth={0.06} />
+            <path
+              d={entrance ? `M${p.x + 0.3} ${p.y + 0.36} L${p.x + 0.5} ${p.y + 0.22} L${p.x + 0.7} ${p.y + 0.36}` : `M${p.x + 0.3} ${p.y + 0.22} L${p.x + 0.5} ${p.y + 0.36} L${p.x + 0.7} ${p.y + 0.22}`}
+              fill="none"
+              stroke="#fff"
+              strokeWidth={0.07}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              opacity={0.85}
             />
-            <text x={p.x + 0.5} y={p.y + 0.52} textAnchor="middle" dominantBaseline="central" fontSize={0.3} fontWeight={700} fill="#fff">
+            <text x={p.x + 0.5} y={p.y + 0.62} textAnchor="middle" dominantBaseline="central" fontSize={0.26} fontWeight={800} letterSpacing={0.01} fill="#fff">
               {entrance ? 'IN' : 'OUT'}
             </text>
           </g>
@@ -208,31 +303,32 @@ export function Blueprint(props: BlueprintProps) {
         <rect
           key={`g${i}`}
           data-testid="copy-ghost"
-          x={g.x + 0.06}
-          y={g.y + 0.06}
-          width={g.w - 0.12}
-          height={g.h - 0.12}
-          rx={0.15}
-          fill={g.valid ? '#22c55e' : '#ef4444'}
-          fillOpacity={0.18}
-          stroke={g.valid ? '#16a34a' : '#dc2626'}
+          x={g.x + 0.07}
+          y={g.y + 0.07}
+          width={g.w - 0.14}
+          height={g.h - 0.14}
+          rx={0.16}
+          fill={g.valid ? BRAND : '#ef4444'}
+          fillOpacity={0.12}
+          stroke={g.valid ? BRAND : '#dc2626'}
           strokeWidth={0.08}
-          strokeDasharray="0.25 0.15"
+          strokeDasharray="0.3 0.18"
+          className="select-dash"
           pointerEvents="none"
         />
       ))}
       {props.ghost && (
         <rect
-          x={props.ghost.x}
-          y={props.ghost.y}
-          width={props.ghost.w}
-          height={props.ghost.h}
-          rx={0.15}
-          fill={props.ghost.valid ? '#6366f1' : '#ef4444'}
-          fillOpacity={0.25}
-          stroke={props.ghost.valid ? '#4f46e5' : '#dc2626'}
+          x={props.ghost.x + 0.04}
+          y={props.ghost.y + 0.04}
+          width={props.ghost.w - 0.08}
+          height={props.ghost.h - 0.08}
+          rx={0.16}
+          fill={props.ghost.valid ? BRAND : '#ef4444'}
+          fillOpacity={0.18}
+          stroke={props.ghost.valid ? BRAND : '#dc2626'}
           strokeWidth={0.08}
-          strokeDasharray="0.25 0.15"
+          strokeDasharray="0.3 0.18"
           pointerEvents="none"
         />
       )}
@@ -241,31 +337,33 @@ export function Blueprint(props: BlueprintProps) {
   );
 }
 
-export function BlueprintLegend({ items }: { items: ('empty' | 'stocked' | 'selected' | 'route' | 'current' | 'done' | 'aisle' | 'wall' | 'points')[] }) {
+export type LegendItem = 'empty' | 'stocked' | 'selected' | 'route' | 'current' | 'done' | 'aisle' | 'wall' | 'points';
+
+export function BlueprintLegend({ items, className }: { items: LegendItem[]; className?: string }) {
   const swatch = (fill: string, stroke: string, dashed = false) => (
-    <span className="inline-block h-3.5 w-5 rounded-sm" style={{ background: fill, border: `2px ${dashed ? 'dashed' : 'solid'} ${stroke}` }} />
+    <span className="inline-block h-3 w-4 rounded-[3px]" style={{ background: fill, border: `1.5px ${dashed ? 'dashed' : 'solid'} ${stroke}` }} />
   );
-  const map = {
+  const map: Record<LegendItem, [ReactNode, string]> = {
     empty: [swatch(COLORS.empty.fill, COLORS.empty.stroke, true), 'Empty block'],
-    stocked: [swatch(COLORS.stocked.fill, COLORS.stocked.stroke), 'Has products'],
-    selected: [swatch('#fff', '#4f46e5'), 'Selected'],
+    stocked: [swatch(COLORS.stocked.fill, COLORS.stocked.stroke), 'Has stock'],
+    selected: [swatch('#f5f3ff', BRAND), 'Selected'],
     route: [swatch(COLORS.route.fill, COLORS.route.stroke), 'On route'],
-    current: [swatch(COLORS.current.fill, COLORS.current.stroke), 'Current destination'],
+    current: [swatch(COLORS.current.fill, COLORS.current.stroke), 'Current stop'],
     done: [swatch(COLORS.done.fill, COLORS.done.stroke), 'Completed'],
-    aisle: [swatch('#fef9c3', '#fde68a'), 'Aisle'],
-    wall: [swatch('#475569', '#334155'), 'Wall / obstacle'],
+    aisle: [swatch(AISLE, '#e6d9b4'), 'Aisle'],
+    wall: [swatch(WALL, '#272731'), 'Wall'],
     points: [
       <span key="p" className="flex gap-0.5">
-        <span className="rounded-sm bg-emerald-600 px-1 text-[9px] font-bold text-white">IN</span>
-        <span className="rounded-sm bg-red-600 px-1 text-[9px] font-bold text-white">OUT</span>
+        <span className="rounded-[3px] bg-emerald-600 px-1 text-[9px] font-bold leading-[14px] text-white">IN</span>
+        <span className="rounded-[3px] bg-red-600 px-1 text-[9px] font-bold leading-[14px] text-white">OUT</span>
       </span>,
       'Entrance / exit',
     ],
-  } as const;
+  };
   return (
-    <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
+    <div className={className ?? 'flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-slate-600'}>
       {items.map((k) => (
-        <span key={k} className="inline-flex items-center gap-1.5">
+        <span key={k} className="inline-flex items-center gap-1.5 whitespace-nowrap">
           {map[k][0]}
           {map[k][1]}
         </span>

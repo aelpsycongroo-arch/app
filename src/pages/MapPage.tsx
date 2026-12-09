@@ -1,10 +1,28 @@
-import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentType, type PointerEvent as ReactPointerEvent } from 'react';
 import { BlockPanel, deleteBlockWithConfirm } from '../components/BlockPanel';
 import { Blueprint, BlueprintLegend } from '../components/Blueprint';
 import { StockSummaryButton } from '../components/StockSummary';
 import { ZoomPan } from '../components/ZoomPan';
 import { useSheetKeyboard } from '../components/useSheetKeyboard';
-import { Badge, Button, Card, Field, Input, NumberInput, Select, cx, parseIntOr } from '../components/ui';
+import { askConfirm } from '../components/confirm';
+import {
+  IconAisle,
+  IconBlock,
+  IconBox,
+  IconEntrance,
+  IconEraser,
+  IconExit,
+  IconLayers,
+  IconMap,
+  IconPlus,
+  IconPointer,
+  IconSettings,
+  IconSparkle,
+  IconTrash,
+  IconWall,
+  IconX,
+} from '../components/icons';
+import { Button, Card, Dialog, Field, IconButton, Input, NumberInput, Segmented, Stat, cx, parseIntOr } from '../components/ui';
 import { DEFAULT_FLOORS, MAX_FLOORS, defaultFloorsOf } from '../domain/sample';
 import { blockContains, validateBlockRect } from '../domain/grid';
 import type { AccessPoint, Block, GridPoint, Warehouse } from '../domain/types';
@@ -13,15 +31,16 @@ import { useUi } from '../store/ui';
 
 type Tool = 'select' | 'block' | 'aisle' | 'wall' | 'erase' | 'entrance' | 'exit';
 
-const TOOLS: { id: Tool; label: string; hint: string }[] = [
-  { id: 'select', label: 'Select / Move', hint: 'Click a block to open it. Drag blocks or entrance/exit markers to move them.' },
-  { id: 'block', label: 'Add block', hint: 'Drag a rectangle to draw a block, or click to drop a 2×2 block.' },
-  { id: 'aisle', label: 'Add aisle', hint: 'Click or drag to paint walking aisles.' },
-  { id: 'wall', label: 'Wall / obstacle', hint: 'Click or drag to paint walls and obstacles the route must avoid.' },
-  { id: 'erase', label: 'Erase', hint: 'Click or drag to clear aisles and walls back to open floor.' },
-  { id: 'entrance', label: 'Set entrance', hint: 'Click an open cell to add an entrance.' },
-  { id: 'exit', label: 'Set exit', hint: 'Click an open cell to add an exit.' },
+const TOOLS: { id: Tool; label: string; short: string; key: string; hint: string; icon: ComponentType<{ size?: number; className?: string }> }[] = [
+  { id: 'select', label: 'Select / Move', short: 'Select', key: 'V', icon: IconPointer, hint: 'Tap a block to open it. Drag blocks or entrance/exit markers to move them.' },
+  { id: 'block', label: 'Add block', short: 'Block', key: 'B', icon: IconBlock, hint: 'Drag a rectangle to draw a block, or tap to drop a 2×2 block.' },
+  { id: 'aisle', label: 'Add aisle', short: 'Aisle', key: 'A', icon: IconAisle, hint: 'Tap or drag to paint walking aisles.' },
+  { id: 'wall', label: 'Wall / obstacle', short: 'Wall', key: 'W', icon: IconWall, hint: 'Tap or drag to paint walls and obstacles the route must avoid.' },
+  { id: 'erase', label: 'Erase', short: 'Erase', key: 'E', icon: IconEraser, hint: 'Tap or drag to clear aisles and walls back to open floor.' },
+  { id: 'entrance', label: 'Set entrance', short: 'Entrance', key: 'I', icon: IconEntrance, hint: 'Tap an open cell to add an entrance.' },
+  { id: 'exit', label: 'Set exit', short: 'Exit', key: 'O', icon: IconExit, hint: 'Tap an open cell to add an exit.' },
 ];
+const TOOL_GROUPS: Tool[][] = [['select'], ['block', 'aisle', 'wall', 'erase'], ['entrance', 'exit']];
 
 type Drag =
   | { kind: 'move-block'; block: Block; offX: number; offY: number; moved: boolean }
@@ -55,13 +74,13 @@ function NewLayoutForm({ onCreated, submitLabel }: { onCreated?: () => void; sub
         aria-label={label}
         onFocus={(e) => e.currentTarget.select()}
         onChange={(e) => set(e.target.value.replace(/[^\d]/g, '').slice(0, max ? String(max).length : 3))}
-        className="w-24"
+        className="num w-full"
       />
     </Field>
   );
   return (
     <form
-      className="flex flex-col gap-3"
+      className="flex flex-col gap-4"
       onSubmit={(e) => {
         e.preventDefault();
         createWarehouse(name, parseIntOr(w, 24), parseIntOr(h, 16), Math.min(MAX_FLOORS, Math.max(1, parseIntOr(floors, DEFAULT_FLOORS))));
@@ -71,15 +90,16 @@ function NewLayoutForm({ onCreated, submitLabel }: { onCreated?: () => void; sub
       <Field label="Layout name">
         <Input value={name} onChange={(e) => setName(e.target.value)} aria-label="Layout name" />
       </Field>
-      <div className="flex flex-wrap gap-3">
+      <div className="grid grid-cols-3 gap-3">
         {num(w, setW, 'Width (cells)')}
         {num(h, setH, 'Height (cells)')}
         {num(floors, setFloors, 'Floors per new block', MAX_FLOORS)}
       </div>
-      <p className="-mt-1 text-xs text-slate-500">
-        Every block you draw gets this many floors (shelf levels). You can still add or remove floors per block, and change it later under Layout.
+      <p className="-mt-1 text-xs leading-relaxed text-slate-500">
+        Every block you draw gets this many floors (shelf levels). You can still add or remove floors per block, and change it later in layout
+        settings.
       </p>
-      <Button type="submit" variant="primary">
+      <Button type="submit" variant="primary" size="lg" icon={<IconPlus size={18} />}>
         {submitLabel}
       </Button>
     </form>
@@ -88,44 +108,58 @@ function NewLayoutForm({ onCreated, submitLabel }: { onCreated?: () => void; sub
 
 function NewLayoutDialog({ onClose }: { onClose: () => void }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 sm:items-center sm:p-4" onClick={onClose}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="New layout"
-        onClick={(e) => e.stopPropagation()}
-        className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-2xl bg-white p-4 shadow-2xl sm:rounded-2xl"
-      >
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-lg font-bold">New layout</h2>
-          <button type="button" aria-label="Close" onClick={onClose} className="rounded-lg px-2 py-1 text-xl text-slate-500 hover:bg-slate-100">
-            ✕
-          </button>
-        </div>
-        <NewLayoutForm submitLabel="Create layout" onCreated={onClose} />
-      </div>
-    </div>
+    <Dialog title="New layout" description="A blank grid you draw blocks, aisles and doors on." onClose={onClose} ariaLabel="New layout">
+      <NewLayoutForm submitLabel="Create layout" onCreated={onClose} />
+    </Dialog>
   );
 }
 
 function Welcome() {
   const loadSample = useStore((s) => s.loadSample);
   return (
-    <div className="mx-auto max-w-3xl p-4 sm:p-6">
-      <h1 className="mb-1 text-2xl font-bold">Set up your warehouse</h1>
-      <p className="mb-6 text-slate-600">
-        Draw a top-down blueprint of storage blocks, assign products to each block's floors, then import a picking list to get a walking route.
-      </p>
-      <div className="grid gap-4 md:grid-cols-2">
-        <Card title="Start with a blank layout">
+    <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-12">
+      <div className="mb-8 flex flex-col items-start gap-4 sm:flex-row sm:items-center">
+        <img src="/favicon.svg" alt="" className="h-12 w-12 rounded-xl shadow-xs" />
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-[28px]">Set up your warehouse</h1>
+          <p className="mt-1 max-w-xl text-[15px] leading-relaxed text-slate-500">
+            Draw a top-down blueprint of storage blocks, assign products to each block's floors, then import a picking list to get a walking
+            route.
+          </p>
+        </div>
+      </div>
+      <ol className="mb-8 grid gap-2 text-sm sm:grid-cols-3">
+        {[
+          ['Draw the layout', 'Blocks, aisles, walls, doors', IconMap],
+          ['Place stock', 'Products on block floors', IconBox],
+          ['Pick efficiently', 'Imported lists become routes', IconLayers],
+        ].map(([t, d, Icon], i) => {
+          const I = Icon as typeof IconMap;
+          return (
+            <li key={i} className="flex items-center gap-3 rounded-xl border border-slate-200/90 bg-white px-3.5 py-3 shadow-xs">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-50 text-brand-600">
+                <I size={17} />
+              </span>
+              <span>
+                <span className="block font-medium text-slate-900">
+                  {i + 1}. {t as string}
+                </span>
+                <span className="text-xs text-slate-500">{d as string}</span>
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+      <div className="grid gap-4 md:grid-cols-[1.25fr_1fr]">
+        <Card title="Start with a blank layout" description="Set the grid size; you can resize it later.">
           <NewLayoutForm submitLabel="Create blank warehouse" />
         </Card>
-        <Card title="Explore with sample data">
-          <p className="mb-4 text-sm text-slate-600">
+        <Card title="Explore with sample data" description="See every feature with realistic data.">
+          <p className="mb-5 text-sm leading-relaxed text-slate-600">
             Loads a 24×16 warehouse with blocks A–G, aisles, a wall, two entrances, an exit and 15 snack/drink products assigned to specific
             floors.
           </p>
-          <Button variant="secondary" onClick={() => loadSample()}>
+          <Button variant="secondary" size="lg" className="w-full" icon={<IconSparkle size={18} />} onClick={() => loadSample()}>
             Load sample warehouse
           </Button>
         </Card>
@@ -298,107 +332,205 @@ function Editor({ warehouse }: { warehouse: Warehouse }) {
     }
   };
 
-  const hint = TOOLS.find((t) => t.id === tool)!.hint;
+  const current = TOOLS.find((t) => t.id === tool)!;
   const panelOpen = !!(selectedBlock || selectedPoint);
+  const editing = tool !== 'select';
+  const showLegend = useUi((s) => s.showLegend);
+
+  const deleteSelected = () => {
+    if (selectedBlock) void deleteBlockWithConfirm(selectedBlock, () => select(null));
+    else if (selectedPoint) {
+      store().removePoint(warehouse.id, selectedPoint.id);
+      select(null);
+    }
+  };
+
+  // Opening a layout (e.g. right after creating it) starts at the top of the page.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, []);
+
+  // Keyboard shortcuts (desktop): tool letters, Esc back to Select, Delete removes the selection.
+  const keyState = useRef({ deleteSelected, panelOpen, editing });
+  keyState.current = { deleteSelected, panelOpen, editing };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (e.ctrlKey || e.metaKey || e.altKey || t.closest('input, textarea, select, [contenteditable], [role="dialog"], [role="alertdialog"]')) return;
+      const k = keyState.current;
+      if (e.key === 'Escape') {
+        if (k.editing) setTool('select');
+        else if (k.panelOpen) select(null);
+        return;
+      }
+      if ((e.key === 'Delete' || e.key === 'Backspace') && k.panelOpen) {
+        e.preventDefault();
+        k.deleteSelected();
+        return;
+      }
+      const hit = TOOLS.find((x) => x.key.toLowerCase() === e.key.toLowerCase());
+      if (hit) setTool(hit.id);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const entrances = warehouse.points.filter((p) => p.kind === 'entrance').length;
+  const exits = warehouse.points.filter((p) => p.kind === 'exit').length;
 
   return (
-    <div className="flex flex-col lg:h-[calc(100dvh-var(--header-h,49px))] lg:flex-row">
-      <div className="flex h-[calc(100dvh-var(--header-h,49px))] min-w-0 flex-none flex-col lg:h-auto lg:flex-1">
-        <div className={cx(showLayout ? 'block' : 'hidden', 'lg:block')}>
-          <LayoutBar warehouse={warehouse} />
+    <div className="flex flex-col lg:h-[calc(100dvh-var(--header-h,0px))] lg:flex-row">
+      <div className="flex h-[calc(100dvh-var(--header-h,0px)-var(--bottomnav-h,0px))] min-w-0 flex-none flex-col lg:h-auto lg:flex-1">
+        {/* Map header: layout name + tools */}
+        <div className="border-b border-slate-200/90 bg-white">
+          <div className="hidden items-center gap-3 px-4 pt-3 lg:flex">
+            <div className="min-w-0 flex-1">
+              <h1 className="truncate text-[17px] font-semibold tracking-tight text-slate-900">{warehouse.name}</h1>
+              <p className="num text-xs text-slate-500">
+                {warehouse.width} × {warehouse.height} cells · {blocks.length} blocks · {entrances} entrance{entrances === 1 ? '' : 's'} · {exits} exit
+                {exits === 1 ? '' : 's'}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 overflow-x-auto px-2 py-2 scrollbar-none lg:px-4 lg:py-2.5" role="toolbar" aria-label="Map tools">
+            {TOOL_GROUPS.map((group, gi) => (
+              <div key={gi} className="flex shrink-0 items-center rounded-lg bg-slate-100 p-0.5 ring-1 ring-inset ring-slate-200/70">
+                {group.map((id) => {
+                  const t = TOOLS.find((x) => x.id === id)!;
+                  const on = tool === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      aria-pressed={on}
+                      aria-label={t.label}
+                      title={`${t.label} (${t.key})`}
+                      onClick={() => setTool(t.id)}
+                      className={cx(
+                        'flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-sm font-medium transition-colors',
+                        on
+                          ? t.id === 'select'
+                            ? 'bg-white text-slate-900 shadow-xs ring-1 ring-slate-200'
+                            : 'bg-brand-600 text-white shadow-xs'
+                          : 'text-slate-600 hover:bg-white/70 hover:text-slate-900',
+                      )}
+                    >
+                      <t.icon size={17} />
+                      <span className="hidden xl:inline">{t.short}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+            <div className="ml-auto flex shrink-0 items-center gap-1.5 pl-1">
+              <IconButton
+                label="Delete selected"
+                variant="dangerGhost"
+                disabled={!selectedBlock && !selectedPoint}
+                onClick={deleteSelected}
+                className="disabled:!text-slate-300"
+              >
+                <IconTrash size={18} />
+              </IconButton>
+              <button
+                type="button"
+                onClick={() => setShowLayout(!showLayout)}
+                aria-expanded={showLayout}
+                title="Layout settings"
+                className={cx(
+                  'flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium ring-1 ring-inset transition-colors',
+                  showLayout ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white text-slate-700 ring-slate-300/90 hover:bg-slate-50',
+                )}
+              >
+                <IconSettings size={17} />
+                <span className="hidden sm:inline">Layout</span>
+              </button>
+            </div>
+          </div>
+          {showLayout && <LayoutBar warehouse={warehouse} onClose={() => setShowLayout(false)} />}
         </div>
+
+        {/* Mode strip: viewing vs editing */}
         <div
-          className="flex items-center gap-1 overflow-x-auto border-b border-slate-200 bg-white px-2 py-1.5 [scrollbar-width:none] lg:flex-wrap lg:px-3 lg:py-2"
-          role="toolbar"
-          aria-label="Map tools"
+          className={cx(
+            'flex items-center gap-2 border-b px-3 py-1.5 text-xs lg:px-4',
+            editing ? 'border-brand-200 bg-brand-50 text-brand-900' : 'border-slate-200/90 bg-slate-50/80 text-slate-600',
+          )}
+          data-testid="map-mode"
+          data-mode={editing ? 'edit' : 'select'}
         >
-          <button
-            type="button"
-            onClick={() => setShowLayout(!showLayout)}
-            aria-expanded={showLayout}
+          <span
             className={cx(
-              'shrink-0 rounded-lg border px-2.5 py-1.5 text-sm font-medium lg:hidden',
-              showLayout ? 'border-slate-800 bg-slate-800 text-white' : 'border-slate-300 bg-white text-slate-700',
+              'flex h-5 shrink-0 items-center gap-1 rounded px-1.5 text-[10px] font-bold uppercase tracking-wider',
+              editing ? 'bg-brand-600 text-white' : 'bg-white text-slate-600 ring-1 ring-inset ring-slate-200',
             )}
           >
-            ⚙ Layout
-          </button>
-          {TOOLS.map((t) => (
+            {editing ? 'Editing' : 'Select'}
+          </span>
+          {editing && <strong className="shrink-0 font-semibold">{current.label}</strong>}
+          <span className="min-w-0 truncate">
+            {current.hint} <span className={editing ? 'text-brand-700/70' : 'text-slate-400'}>Pinch or scroll to zoom{editing ? ', two fingers to move the map' : ', drag empty floor to move it'}.</span>
+          </span>
+          {editing && (
             <button
-              key={t.id}
               type="button"
-              aria-pressed={tool === t.id}
-              onClick={() => setTool(t.id)}
-              className={cx(
-                'shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-sm font-medium lg:px-3',
-                tool === t.id ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50',
-              )}
+              onClick={() => setTool('select')}
+              className="ml-auto flex h-6 shrink-0 items-center gap-1 rounded-md bg-white px-2 text-xs font-semibold text-brand-700 shadow-xs ring-1 ring-brand-200 hover:bg-brand-100"
             >
-              {t.label}
+              Done
             </button>
-          ))}
-          <Button
-            variant="danger"
-            className="shrink-0 whitespace-nowrap lg:ml-auto"
-            disabled={!selectedBlock && !selectedPoint}
-            onClick={() => {
-              if (selectedBlock) deleteBlockWithConfirm(selectedBlock, () => select(null));
-              else if (selectedPoint) {
-                store().removePoint(warehouse.id, selectedPoint.id);
-                select(null);
-              }
-            }}
+          )}
+        </div>
+
+        <div className={cx('relative flex min-h-0 flex-1 flex-col', editing && 'ring-2 ring-inset ring-brand-400/60')}>
+          <ZoomPan
+            className="min-h-0 flex-1"
+            contentWidth={warehouse.width * CELL_PX}
+            contentHeight={warehouse.height * CELL_PX}
+            fitKey={warehouse.id}
+            canPanAt={canPanAt}
+            onPanTap={() => select(null)}
+            onGestureStart={cancelDrag}
+            overlay={
+              <div data-zoompan-ui className="absolute left-2.5 top-2.5">
+                <StockSummaryButton warehouse={warehouse} blocks={blocks} onPickBlock={(id) => select(id)} />
+              </div>
+            }
           >
-            Delete selected
-          </Button>
-        </div>
-        <p className="truncate border-b border-slate-200 bg-slate-50 px-3 py-1 text-xs text-slate-600 lg:whitespace-normal lg:py-1.5">
-          {hint} <span className="text-slate-400">Pinch or scroll to zoom{tool === 'select' ? ', drag empty floor to move the map' : ', two fingers to move the map'}.</span>
-        </p>
-        <ZoomPan
-          className="min-h-0 flex-1"
-          contentWidth={warehouse.width * CELL_PX}
-          contentHeight={warehouse.height * CELL_PX}
-          fitKey={warehouse.id}
-          canPanAt={canPanAt}
-          onPanTap={() => select(null)}
-          onGestureStart={cancelDrag}
-          overlay={
-            <div data-zoompan-ui className="absolute left-3 top-3">
-              <StockSummaryButton warehouse={warehouse} blocks={blocks} onPickBlock={(id) => select(id)} />
+            <div className="rounded-[3px] bg-white shadow-pop ring-1 ring-slate-300/70">
+              <Blueprint
+                warehouse={warehouse}
+                blocks={blocks}
+                stockedBlockIds={stocked}
+                selectedBlockId={selectedBlockId}
+                selectedPointId={selectedPointId}
+                ghost={ghost}
+                ghosts={copyPreview}
+                cellPx={CELL_PX}
+                editing={editing}
+                cursor={tool === 'select' ? 'default' : 'crosshair'}
+                onCellDown={onDown}
+                onCellMove={onMove}
+                onCellUp={onUp}
+              />
             </div>
-          }
-        >
-          <div className="rounded-md bg-white shadow-sm ring-1 ring-slate-200">
-            <Blueprint
-              warehouse={warehouse}
-              blocks={blocks}
-              stockedBlockIds={stocked}
-              selectedBlockId={selectedBlockId}
-              selectedPointId={selectedPointId}
-              ghost={ghost}
-              ghosts={copyPreview}
-              cellPx={CELL_PX}
-              cursor={tool === 'select' ? 'default' : 'crosshair'}
-              onCellDown={onDown}
-              onCellMove={onMove}
-              onCellUp={onUp}
-            />
-          </div>
-        </ZoomPan>
-        <div className="hidden border-t border-slate-200 bg-white px-3 py-2 lg:block">
-          <BlueprintLegend items={['empty', 'stocked', 'selected', 'aisle', 'wall', 'points']} />
+          </ZoomPan>
         </div>
+        {showLegend && (
+          <div className="hidden border-t border-slate-200/90 bg-white px-4 py-2 lg:block">
+            <BlueprintLegend items={['empty', 'stocked', 'selected', 'aisle', 'wall', 'points']} />
+          </div>
+        )}
       </div>
       <aside
         ref={sheetRef}
         style={sheetStyle}
         className={cx(
-          'w-full shrink-0 overflow-y-auto border-slate-200 bg-white lg:static lg:max-h-none lg:w-[440px] lg:rounded-none lg:border-l lg:shadow-none',
-          panelOpen && 'fixed inset-x-0 bottom-0 z-30 max-h-[62dvh] rounded-t-2xl border-t shadow-[0_-10px_40px_rgba(15,23,42,0.25)]',
+          'w-full shrink-0 overflow-y-auto overscroll-contain border-slate-200/90 bg-white lg:static lg:max-h-none lg:w-[420px] lg:rounded-none lg:border-l lg:shadow-none xl:w-[440px]',
+          panelOpen && 'anim-sheet fixed inset-x-0 bottom-[var(--bottomnav-h,0px)] z-30 max-h-[62dvh] rounded-t-2xl border-t shadow-sheet lg:animate-none',
         )}
       >
-        {panelOpen && <div className="sticky top-0 z-10 mx-auto h-1.5 w-10 translate-y-1.5 rounded-full bg-slate-300 lg:hidden" />}
+        {panelOpen && <div className="sticky top-0 z-20 mx-auto h-1 w-9 translate-y-1.5 rounded-full bg-slate-300 lg:hidden" />}
         {selectedBlock ? (
           <BlockPanel key={selectedBlock.id} block={selectedBlock} onClose={() => select(null)} />
         ) : selectedPoint ? (
@@ -411,7 +543,7 @@ function Editor({ warehouse }: { warehouse: Warehouse }) {
   );
 }
 
-function LayoutBar({ warehouse }: { warehouse: Warehouse }) {
+function LayoutBar({ warehouse, onClose }: { warehouse: Warehouse; onClose: () => void }) {
   const store = useStore.getState;
   const toast = useUi((s) => s.toast);
   const [wText, setW] = useState(String(warehouse.width));
@@ -423,79 +555,92 @@ function LayoutBar({ warehouse }: { warehouse: Warehouse }) {
   const dirtySize = w !== warehouse.width || h !== warehouse.height;
   const digits = (set: (v: string) => void) => (e: { target: { value: string } }) => set(e.target.value.replace(/[^\d]/g, ''));
   return (
-    <div className="flex flex-wrap items-end gap-3 border-b border-slate-200 bg-white px-3 py-2">
-      <Field label="Layout name">
-        <Input
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          onBlur={() => store().renameWarehouse(warehouse.id, name)}
-          onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-          className="w-48"
-        />
-      </Field>
-      <Field label="Grid width">
-        <Input
-          aria-label="Grid width"
-          inputMode="numeric"
-          value={wText}
-          onFocus={(e) => e.currentTarget.select()}
-          onChange={digits(setW)}
-          onBlur={() => !wText.trim() && setW(String(warehouse.width))}
-          className="w-20"
-        />
-      </Field>
-      <Field label="Grid height">
-        <Input
-          aria-label="Grid height"
-          inputMode="numeric"
-          value={hText}
-          onFocus={(e) => e.currentTarget.select()}
-          onChange={digits(setH)}
-          onBlur={() => !hText.trim() && setH(String(warehouse.height))}
-          className="w-20"
-        />
-      </Field>
-      <Button
-        disabled={!dirtySize}
-        onClick={() => {
-          const err = store().resizeWarehouse(warehouse.id, w, h);
-          if (err) toast(err, 'error');
-          else toast(`Grid resized to ${w}×${h}.`, 'success');
-        }}
-      >
-        Resize grid
-      </Button>
-      <Field label="Floors per new block">
-        <NumberInput
-          aria-label="Floors per new block"
-          min={1}
-          max={MAX_FLOORS}
-          value={defaultFloorsOf(warehouse)}
-          onCommit={(n) => {
-            const err = store().setDefaultFloors(warehouse.id, n);
-            if (err) toast(err, 'error');
-            else toast(`New blocks will get ${n} floor${n === 1 ? '' : 's'}.`, 'success');
-          }}
-          className="w-20"
-        />
-      </Field>
-      <div className="ml-auto flex gap-2">
-        <Button
-          onClick={() => setNewOpen(true)}
-        >
-          New layout
-        </Button>
-        {newOpen && <NewLayoutDialog onClose={() => setNewOpen(false)} />}
-        <Button
-          variant="danger"
-          onClick={() => {
-            if (confirm(`Delete layout "${warehouse.name}" with all its blocks, stock assignments, picking lists and sessions?`)) {
-              store().deleteWarehouse(warehouse.id);
-            }
-          }}
-        >
-          Delete layout
-        </Button>
+    <div className="anim-fade border-t border-slate-100 bg-slate-50/70 px-3 py-3 lg:px-4" data-testid="layout-settings">
+      <div className="mb-2 flex items-center gap-2">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">Layout settings</h2>
+        <IconButton size="sm" label="Close layout settings" className="ml-auto" onClick={onClose}>
+          <IconX size={16} />
+        </IconButton>
+      </div>
+      <div className="flex flex-wrap items-end gap-3">
+        <Field label="Layout name" className="w-full sm:w-56">
+          <Input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onBlur={() => store().renameWarehouse(warehouse.id, name)}
+            onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+          />
+        </Field>
+        <div className="flex items-end gap-2">
+          <Field label="Grid width">
+            <Input
+              aria-label="Grid width"
+              inputMode="numeric"
+              value={wText}
+              onFocus={(e) => e.currentTarget.select()}
+              onChange={digits(setW)}
+              onBlur={() => !wText.trim() && setW(String(warehouse.width))}
+              className="num w-20"
+            />
+          </Field>
+          <span className="pb-2 text-slate-400">×</span>
+          <Field label="Grid height">
+            <Input
+              aria-label="Grid height"
+              inputMode="numeric"
+              value={hText}
+              onFocus={(e) => e.currentTarget.select()}
+              onChange={digits(setH)}
+              onBlur={() => !hText.trim() && setH(String(warehouse.height))}
+              className="num w-20"
+            />
+          </Field>
+          <Button
+            variant={dirtySize ? 'primary' : 'secondary'}
+            disabled={!dirtySize}
+            onClick={() => {
+              const err = store().resizeWarehouse(warehouse.id, w, h);
+              if (err) toast(err, 'error');
+              else toast(`Grid resized to ${w}×${h}.`, 'success');
+            }}
+          >
+            Resize grid
+          </Button>
+        </div>
+        <Field label="Floors per new block">
+          <NumberInput
+            aria-label="Floors per new block"
+            min={1}
+            max={MAX_FLOORS}
+            value={defaultFloorsOf(warehouse)}
+            onCommit={(n) => {
+              const err = store().setDefaultFloors(warehouse.id, n);
+              if (err) toast(err, 'error');
+              else toast(`New blocks will get ${n} floor${n === 1 ? '' : 's'}.`, 'success');
+            }}
+            className="w-24"
+          />
+        </Field>
+        <div className="ml-auto flex gap-2">
+          <Button icon={<IconPlus size={16} />} onClick={() => setNewOpen(true)}>
+            New layout
+          </Button>
+          {newOpen && <NewLayoutDialog onClose={() => setNewOpen(false)} />}
+          <Button
+            variant="danger"
+            icon={<IconTrash size={16} />}
+            onClick={async () => {
+              const ok = await askConfirm({
+                title: `Delete layout “${warehouse.name}”?`,
+                message: 'All its blocks, stock assignments, picking lists and picking sessions will be permanently removed.',
+                confirmLabel: 'Delete layout',
+              });
+              if (ok) store().deleteWarehouse(warehouse.id);
+            }}
+          >
+            Delete layout
+          </Button>
+        </div>
       </div>
     </div>
   );
@@ -512,35 +657,83 @@ function Overview({
   stocked: Set<string>;
   onPick: (id: string) => void;
 }) {
+  const inventory = useStore((s) => s.inventory);
+  const [filter, setFilter] = useState<'all' | 'stocked' | 'empty'>('all');
   const sorted = [...blocks].sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
+  const unitsByBlock = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const r of inventory) m.set(r.blockId, (m.get(r.blockId) ?? 0) + r.quantity);
+    return m;
+  }, [inventory]);
+  const units = blocks.reduce((t, b) => t + (unitsByBlock.get(b.id) ?? 0), 0);
+  const stockedCount = blocks.filter((b) => stocked.has(b.id)).length;
+  const shown = sorted.filter((b) => filter === 'all' || (filter === 'stocked') === stocked.has(b.id));
+  const entrances = warehouse.points.filter((p) => p.kind === 'entrance').length;
+  const exits = warehouse.points.filter((p) => p.kind === 'exit').length;
   return (
     <div className="p-4">
-      <h2 className="text-lg font-semibold">{warehouse.name}</h2>
-      <p className="mb-4 text-sm text-slate-600">
-        {warehouse.width}×{warehouse.height} grid · {blocks.length} blocks · {warehouse.points.filter((p) => p.kind === 'entrance').length} entrance(s) ·{' '}
-        {warehouse.points.filter((p) => p.kind === 'exit').length} exit(s)
-      </p>
+      <div className="mb-4">
+        <div className="text-[11px] font-medium uppercase tracking-wider text-slate-400">Layout overview</div>
+        <h2 className="mt-0.5 text-base font-semibold tracking-tight text-slate-900">{warehouse.name}</h2>
+        <p className="num text-sm text-slate-500">
+          {warehouse.width}×{warehouse.height} grid · {entrances} entrance(s) · {exits} exit(s)
+        </p>
+      </div>
+      <div className="mb-5 grid grid-cols-3 gap-2">
+        <Stat label="Blocks" value={blocks.length} />
+        <Stat label="Stocked" value={stockedCount} />
+        <Stat label="Units" value={units.toLocaleString()} />
+      </div>
       {sorted.length === 0 ? (
-        <p className="text-sm text-slate-500">No blocks yet. Choose “Add block” and drag on the grid.</p>
+        <div className="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500">
+          <IconBlock size={22} className="mx-auto mb-2 text-slate-400" />
+          No blocks yet. Choose <strong className="font-semibold text-slate-700">Add block</strong> and drag on the grid.
+        </div>
       ) : (
         <>
-          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Blocks</h3>
-          <ul className="grid grid-cols-2 gap-2">
-            {sorted.map((b) => (
-              <li key={b.id}>
-                <button
-                  type="button"
-                  onClick={() => onPick(b.id)}
-                  className="flex w-full items-center justify-between rounded-md border border-slate-200 px-3 py-2 text-left text-sm hover:border-indigo-400 hover:bg-indigo-50"
-                >
-                  <span className="font-semibold">Block {b.code}</span>
-                  <span className="flex gap-1">
-                    <Badge>{b.floors.length}F</Badge>
-                    {stocked.has(b.id) ? <Badge tone="blue">stocked</Badge> : <Badge>empty</Badge>}
-                  </span>
-                </button>
-              </li>
-            ))}
+          <div className="mb-2 flex items-center gap-2">
+            <h3 className="text-[13px] font-semibold text-slate-800">Blocks</h3>
+            <Segmented
+              size="sm"
+              className="ml-auto"
+              value={filter}
+              onChange={setFilter}
+              ariaLabel="Filter blocks"
+              options={[
+                { id: 'all', label: 'All', count: blocks.length },
+                { id: 'stocked', label: 'Stocked', count: stockedCount },
+                { id: 'empty', label: 'Empty', count: blocks.length - stockedCount },
+              ]}
+            />
+          </div>
+          <ul className="grid grid-cols-2 gap-1.5">
+            {shown.map((b) => {
+              const u = unitsByBlock.get(b.id) ?? 0;
+              return (
+                <li key={b.id}>
+                  <button
+                    type="button"
+                    onClick={() => onPick(b.id)}
+                    className="group flex w-full items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-left text-sm transition-colors hover:border-brand-300 hover:bg-brand-50/60"
+                  >
+                    <span
+                      className={cx(
+                        'flex h-8 min-w-8 items-center justify-center rounded-md px-1 text-[13px] font-bold',
+                        stocked.has(b.id) ? 'bg-brand-100 text-brand-800' : 'border border-dashed border-slate-300 bg-slate-50 text-slate-500',
+                      )}
+                    >
+                      {b.code}
+                    </span>
+                    <span className="min-w-0 leading-tight">
+                      <span className="block text-xs font-medium text-slate-800">Block {b.code}</span>
+                      <span className="num block truncate text-[11px] text-slate-500">
+                        {b.floors.length}F · {stocked.has(b.id) ? `${u.toLocaleString()} units` : 'empty'}
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         </>
       )}
@@ -551,15 +744,22 @@ function Overview({
 function PointPanel({ warehouse, point, onClose }: { warehouse: Warehouse; point: AccessPoint; onClose: () => void }) {
   const store = useStore.getState;
   const [label, setLabel] = useState(point.label);
+  const entrance = point.kind === 'entrance';
   return (
     <div className="p-4">
-      <div className="mb-4 flex items-center justify-between">
-        <h2 className="text-lg font-semibold">{point.kind === 'entrance' ? 'Entrance' : 'Exit'}</h2>
-        <Button variant="ghost" onClick={onClose} aria-label="Close panel">
-          ✕
-        </Button>
+      <div className="mb-4 flex items-start gap-3">
+        <span className={cx('flex h-11 w-11 items-center justify-center rounded-xl text-white', entrance ? 'bg-emerald-600' : 'bg-red-600')}>
+          {entrance ? <IconEntrance size={20} /> : <IconExit size={20} />}
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="text-[11px] font-medium uppercase tracking-wider text-slate-400">Access point</div>
+          <h2 className="text-base font-semibold tracking-tight text-slate-900">{entrance ? 'Entrance' : 'Exit'}</h2>
+        </div>
+        <IconButton label="Close panel" onClick={onClose} className="-mr-1.5 -mt-1">
+          <IconX size={18} />
+        </IconButton>
       </div>
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-4">
         <Field label="Label">
           <Input
             value={label}
@@ -568,16 +768,23 @@ function PointPanel({ warehouse, point, onClose }: { warehouse: Warehouse; point
           />
         </Field>
         <Field label="Type">
-          <Select value={point.kind} onChange={(e) => store().updatePoint(warehouse.id, point.id, { kind: e.target.value as AccessPoint['kind'] })}>
-            <option value="entrance">Entrance</option>
-            <option value="exit">Exit</option>
-          </Select>
+          <Segmented
+            value={point.kind}
+            onChange={(k) => store().updatePoint(warehouse.id, point.id, { kind: k })}
+            ariaLabel="Type"
+            className="w-full"
+            options={[
+              { id: 'entrance', label: 'Entrance', icon: <IconEntrance size={15} /> },
+              { id: 'exit', label: 'Exit', icon: <IconExit size={15} /> },
+            ]}
+          />
         </Field>
-        <p className="text-sm text-slate-600">
-          Position: column {point.x + 1}, row {point.y + 1}. Drag the marker with the Select tool to move it.
+        <p className="num rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600 ring-1 ring-inset ring-slate-200/70">
+          Column {point.x + 1}, row {point.y + 1}. Drag the marker with the Select tool to move it.
         </p>
         <Button
           variant="danger"
+          icon={<IconTrash size={16} />}
           onClick={() => {
             store().removePoint(warehouse.id, point.id);
             onClose();
