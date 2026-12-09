@@ -21,6 +21,8 @@ export interface BlueprintProps {
   /** Entrance/exit ids used by the active route, drawn emphasised. */
   activePointIds?: Set<string>;
   ghost?: { x: number; y: number; w: number; h: number; valid: boolean } | null;
+  /** Extra outlines, e.g. the copy-block preview. */
+  ghosts?: { x: number; y: number; w: number; h: number; valid: boolean }[] | null;
   /** Pixel size of one grid cell. */
   cellPx?: number;
   onCellDown?: (cell: GridPoint, e: ReactPointerEvent<SVGSVGElement>) => void;
@@ -202,6 +204,23 @@ export function Blueprint(props: BlueprintProps) {
         );
       })}
 
+      {(props.ghosts ?? []).map((g, i) => (
+        <rect
+          key={`g${i}`}
+          data-testid="copy-ghost"
+          x={g.x + 0.06}
+          y={g.y + 0.06}
+          width={g.w - 0.12}
+          height={g.h - 0.12}
+          rx={0.15}
+          fill={g.valid ? '#22c55e' : '#ef4444'}
+          fillOpacity={0.18}
+          stroke={g.valid ? '#16a34a' : '#dc2626'}
+          strokeWidth={0.08}
+          strokeDasharray="0.25 0.15"
+          pointerEvents="none"
+        />
+      ))}
       {props.ghost && (
         <rect
           x={props.ghost.x}

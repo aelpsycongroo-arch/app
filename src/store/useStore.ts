@@ -105,6 +105,12 @@ export interface AppState {
   addBlock(warehouseId: string, rect: { x: number; y: number; w: number; h: number }): { block?: Block; error?: string };
   updateBlock(id: string, patch: Partial<Pick<Block, 'code' | 'x' | 'y' | 'w' | 'h'>>): Result;
   deleteBlock(id: string): void;
+  /**
+   * Place `count` copies of a block, each `dx` columns and `dy` rows further than the previous
+   * one, with the same size, floors and stock quantities. All or nothing: if one copy does not
+   * fit, nothing is created.
+   */
+  copyBlock(id: string, dx: number, dy: number, count: number): { blocks?: Block[]; error?: string };
   addFloor(blockId: string): void;
   removeFloor(blockId: string, floorId: string): void;
   renameFloor(blockId: string, floorId: string, name: string): void;
@@ -129,6 +135,7 @@ export interface AppState {
 }
 
 const norm = (s: string) => s.trim().toLowerCase();
+export const MAX_COPIES = 50;
 
 export const useStore = create<AppState>()((set, get) => {
   const touchWarehouse = (id: string, fn: (w: Warehouse) => Warehouse | null): Result => {
@@ -340,6 +347,43 @@ export const useStore = create<AppState>()((set, get) => {
       put('blocks', block);
       touchWarehouse(warehouseId, (x) => x);
       return { block };
+    },
+
+    copyBlock(id, dx, dy, count) {
+      const src = get().blocks.find((b) => b.id === id);
+      if (!src) return { error: 'Block not found.' };
+      const w = get().warehouses.find((x) => x.id === src.warehouseId);
+      if (!w) return { error: 'Warehouse not found.' };
+      if (![dx, dy, count].every(Number.isInteger)) return { error: 'Column, row and copies must be whole numbers.' };
+      if (dx === 0 && dy === 0) return { error: 'Set a column or row step other than 0, or the copies would sit on the block.' };
+      if (count < 1 || count > MAX_COPIES) return { error: `Copies must be 1–${MAX_COPIES}.` };
+      const placed = get().blocks.filter((b) => b.warehouseId === w.id);
+      const created: Block[] = [];
+      const records: InventoryRecord[] = [];
+      const srcStock = get().inventory.filter((r) => r.blockId === src.id);
+      for (let i = 1; i <= count; i++) {
+        const rect = { x: src.x + dx * i, y: src.y + dy * i, w: src.w, h: src.h };
+        const error = validateBlockRect(w, placed, rect);
+        if (error) return { error: `Copy ${i} (column ${rect.x + 1}, row ${rect.y + 1}) does not fit: ${error}` };
+        const floorMap = new Map<string, string>();
+        const floors = src.floors.map((f) => {
+          const nf = { ...f, id: newId() };
+          floorMap.set(f.id, nf.id);
+          return nf;
+        });
+        const block: Block = { ...rect, id: newId(), warehouseId: w.id, code: nextBlockCode(placed.map((b) => b.code)), floors };
+        placed.push(block);
+        created.push(block);
+        for (const r of srcStock) {
+          const floorId = floorMap.get(r.floorId);
+          if (floorId) records.push({ ...r, id: newId(), blockId: block.id, floorId });
+        }
+      }
+      set({ blocks: [...get().blocks, ...created], inventory: [...get().inventory, ...records] });
+      for (const b of created) put('blocks', b);
+      for (const r of records) put('inventory', r);
+      touchWarehouse(w.id, (x) => x);
+      return { blocks: created };
     },
 
     updateBlock(id, patch) {

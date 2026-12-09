@@ -96,4 +96,30 @@ describe('store persistence (IndexedDB)', () => {
     const def = useStore.getState().createWarehouse('Default', 12, 8);
     expect(useStore.getState().addBlock(def, { x: 1, y: 1, w: 2, h: 2 }).block!.floors).toHaveLength(3);
   });
+
+  it('copies a block with its floors and stock, stepping by column/row', () => {
+    const wid = useStore.getState().createWarehouse('Copy', 12, 8, 2);
+    const a = useStore.getState().addBlock(wid, { x: 1, y: 1, w: 2, h: 2 }).block!; // column 2, row 2
+    const { product } = useStore.getState().saveProduct({ sku: 'P1', barcode: '', name: 'Prod', category: '' });
+    useStore.getState().assignStock(product!.id, a.id, a.floors[0].id, 70);
+    useStore.getState().assignStock(product!.id, a.id, a.floors[1].id, 63);
+
+    const res = useStore.getState().copyBlock(a.id, 2, 0, 1);
+    expect(res.error).toBeUndefined();
+    const b = res.blocks![0];
+    expect([b.code, b.x + 1, b.y + 1, b.w, b.h]).toEqual(['B', 4, 2, 2, 2]);
+    expect(b.floors.map((f) => f.level)).toEqual([1, 2]);
+    const stock = useStore.getState().inventory.filter((r) => r.blockId === b.id);
+    expect(stock.map((r) => [b.floors.find((f) => f.id === r.floorId)!.level, r.quantity])).toEqual([
+      [1, 70],
+      [2, 63],
+    ]);
+
+    const many = useStore.getState().copyBlock(a.id, 0, 2, 3); // rows 4, 6, 8 → the third is outside (8 rows)
+    expect(many.error).toMatch(/Copy 3/);
+    expect(useStore.getState().blocks.filter((x) => x.warehouseId === wid)).toHaveLength(2);
+    expect(useStore.getState().copyBlock(a.id, 0, 2, 2).blocks!.map((x) => x.code)).toEqual(['C', 'D']);
+    expect(useStore.getState().copyBlock(a.id, 1, 0, 1).error).toMatch(/does not fit/);
+    expect(useStore.getState().copyBlock(a.id, 0, 0, 1).error).toMatch(/other than 0/);
+  });
 });

@@ -10,6 +10,14 @@ export const PAGES: { id: Page; label: string }[] = [
   { id: 'settings', label: 'Settings' },
 ];
 
+export interface GhostRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  valid: boolean;
+}
+
 export interface Toast {
   id: number;
   text: string;
@@ -21,6 +29,9 @@ interface UiState {
   selectedPickListId: string | null;
   activeSessionId: string | null;
   toasts: Toast[];
+  /** Where "Copy block" would place copies; drawn on the map as a preview. */
+  copyPreview: GhostRect[] | null;
+  setCopyPreview(r: GhostRect[] | null): void;
   navigate(page: Page): void;
   setSelectedPickList(id: string | null): void;
   setActiveSession(id: string | null): void;
@@ -39,6 +50,10 @@ export const useUi = create<UiState>()((set, get) => ({
   selectedPickListId: null,
   activeSessionId: null,
   toasts: [],
+  copyPreview: null,
+  setCopyPreview(r) {
+    set({ copyPreview: r });
+  },
   navigate(page) {
     if (location.hash !== `#/${page}`) location.hash = `#/${page}`;
     set({ page });

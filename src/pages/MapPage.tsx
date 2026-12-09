@@ -139,6 +139,7 @@ function Editor({ warehouse }: { warehouse: Warehouse }) {
   const inventory = useStore((s) => s.inventory);
   const store = useStore.getState;
   const toast = useUi((s) => s.toast);
+  const copyPreview = useUi((s) => s.copyPreview);
   const blocks = useMemo(() => allBlocks.filter((b) => b.warehouseId === warehouse.id), [allBlocks, warehouse.id]);
   const stocked = useMemo(() => new Set(inventory.filter((r) => r.quantity > 0).map((r) => r.blockId)), [inventory]);
 
@@ -376,6 +377,7 @@ function Editor({ warehouse }: { warehouse: Warehouse }) {
               selectedBlockId={selectedBlockId}
               selectedPointId={selectedPointId}
               ghost={ghost}
+              ghosts={copyPreview}
               cellPx={CELL_PX}
               cursor={tool === 'select' ? 'default' : 'crosshair'}
               onCellDown={onDown}

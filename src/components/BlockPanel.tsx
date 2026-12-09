@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { validateBlockRect } from "../domain/grid";
 import { ProductPicker } from './ProductPicker';
 import { floorLabel, locationCode, sortFloors } from "../domain/location";
 import {
@@ -8,9 +9,9 @@ import {
   splitPacks,
 } from "../domain/packs";
 import type { Block, Floor, InventoryRecord, Product } from "../domain/types";
-import { useStore } from "../store/useStore";
+import { MAX_COPIES, useStore } from "../store/useStore";
 import { useUi } from "../store/ui";
-import { Badge, Button, Field, Input, NumberInput } from "./ui";
+import { Badge, Button, Field, Input, NumberInput, cx } from "./ui";
 
 export function deleteBlockWithConfirm(block: Block, after: () => void) {
   const stock = useStore
@@ -91,6 +92,7 @@ export function BlockPanel({
       </div>
 
       <Geometry block={block} />
+      <CopyBlock block={block} />
 
       <div className="flex items-center gap-2 border-b border-slate-200 px-4 py-2">
         <Input
@@ -189,6 +191,92 @@ function Geometry({ block }: { block: Block }) {
       {field("Row", block.y + 1, (n) => ({ y: n - 1 }))}
       {field("Width", block.w, (n) => ({ w: n }))}
       {field("Depth", block.h, (n) => ({ h: n }))}
+    </div>
+  );
+}
+
+/** "Copy" section: copies of this block, each shifted by a column/row step, with the same floors and stock. */
+function CopyBlock({ block }: { block: Block }) {
+  const toast = useUi((s) => s.toast);
+  const setPreview = useUi((s) => s.setCopyPreview);
+  const warehouse = useStore((s) => s.warehouses.find((w) => w.id === block.warehouseId));
+  const blocks = useStore((s) => s.blocks);
+  const units = useStore((s) => s.inventory.filter((r) => r.blockId === block.id).reduce((t, r) => t + r.quantity, 0));
+  const [dx, setDx] = useState(String(block.w));
+  const [dy, setDy] = useState("0");
+  const [count, setCount] = useState("1");
+
+  const toInt = (v: string) => (/^-?\d+$/.test(v.trim()) ? Number(v) : NaN);
+  const stepX = toInt(dx);
+  const stepY = toInt(dy);
+  const n = toInt(count);
+  const ok = Number.isInteger(stepX) && Number.isInteger(stepY) && Number.isInteger(n) && n >= 1 && n <= MAX_COPIES && (stepX !== 0 || stepY !== 0);
+
+  const rects = useMemo(() => {
+    if (!ok || !warehouse) return [];
+    const placed = blocks.filter((b) => b.warehouseId === warehouse.id);
+    const out = [];
+    for (let i = 1; i <= n; i++) {
+      const r = { x: block.x + stepX * i, y: block.y + stepY * i, w: block.w, h: block.h };
+      const valid = !validateBlockRect(warehouse, placed, r);
+      out.push({ ...r, valid });
+      if (valid) placed.push({ ...block, ...r, id: `preview-${i}` });
+    }
+    return out;
+  }, [ok, warehouse, blocks, block, stepX, stepY, n]);
+
+  useEffect(() => {
+    setPreview(rects.length ? rects : null);
+  }, [rects, setPreview]);
+  useEffect(() => () => setPreview(null), [setPreview]);
+
+  const bad = rects.findIndex((r) => !r.valid);
+  const field = (label: string, v: string, set: (v: string) => void, aria: string, allowMinus: boolean) => (
+    <Field label={label}>
+      <Input
+        type="text"
+        inputMode={allowMinus ? "text" : "numeric"}
+        aria-label={aria}
+        value={v}
+        onFocus={(e) => e.currentTarget.select()}
+        onChange={(e) => set(e.target.value.replace(allowMinus ? /[^\d-]/g : /[^\d]/g, "").replace(/(?!^)-/g, "").slice(0, 4))}
+        className="w-16"
+      />
+    </Field>
+  );
+
+  return (
+    <div className="border-b border-slate-200 px-4 py-2" data-testid="copy-block">
+      <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Copy block</div>
+      <div className="flex flex-wrap items-end gap-3">
+        {field("Column +", dx, setDx, "Copy column step", true)}
+        {field("Row +", dy, setDy, "Copy row step", true)}
+        {field("Copies", count, setCount, "Number of copies", false)}
+        <Button
+          variant="primary"
+          disabled={!ok || bad !== -1}
+          onClick={() => {
+            const res = useStore.getState().copyBlock(block.id, stepX, stepY, n);
+            if (res.error) return toast(res.error, "error");
+            const codes = res.blocks!.map((b) => b.code).join(", ");
+            toast(`Copied ${block.code} → ${codes}${units ? ` with ${units} units each` : ""}.`, "success");
+          }}
+        >
+          Copy
+        </Button>
+      </div>
+      <p className={cx("mt-1 text-xs", bad !== -1 || !ok ? "text-red-600" : "text-slate-500")}>
+        {!ok
+          ? stepX === 0 && stepY === 0
+            ? "Set a column or row step (e.g. Column + 2) so copies don't overlap the block."
+            : `Enter whole numbers; copies 1–${MAX_COPIES}. Use a minus to go left/up.`
+          : bad !== -1
+            ? `Copy ${bad + 1} at column ${rects[bad].x + 1}, row ${rects[bad].y + 1} does not fit (overlap, wall or outside the grid).`
+            : `${n === 1 ? "Copy" : `${n} copies`} at ${rects
+                .slice(0, 4)
+                .map((r) => `col ${r.x + 1} row ${r.y + 1}`)
+                .join(", ")}${n > 4 ? "…" : ""} — same size, floors and product amounts.`}
+      </p>
     </div>
   );
 }
