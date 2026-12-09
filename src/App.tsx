@@ -69,7 +69,7 @@ function useTyping() {
 }
 
 function Logo({ className }: { className?: string }) {
-  return <img src="/favicon.svg" alt="" className={cx('rounded-lg', className)} />;
+  return <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className={cx('rounded-lg', className)} />;
 }
 
 function SaveState({ compact }: { compact?: boolean }) {

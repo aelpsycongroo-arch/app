@@ -119,7 +119,7 @@ function Welcome() {
   return (
     <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-12">
       <div className="mb-8 flex flex-col items-start gap-4 sm:flex-row sm:items-center">
-        <img src="/favicon.svg" alt="" className="h-12 w-12 rounded-xl shadow-xs" />
+        <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="h-12 w-12 rounded-xl shadow-xs" />
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-[28px]">Set up your warehouse</h1>
           <p className="mt-1 max-w-xl text-[15px] leading-relaxed text-slate-500">
