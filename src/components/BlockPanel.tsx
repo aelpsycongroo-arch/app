@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { ProductPicker } from './ProductPicker';
 import { floorLabel, locationCode, sortFloors } from "../domain/location";
 import {
   MAX_PACK_SIZE,
@@ -523,7 +524,7 @@ function AssignForm({
   const [mode, setMode] = useState<"existing" | "new">(
     products.length ? "existing" : "new",
   );
-  const [query, setQuery] = useState("");
+  const [picked, setPicked] = useState<Product | null>(null);
   const [packs, setPacks] = useState("0");
   const [loose, setLoose] = useState("1");
   const [draft, setDraft] = useState({
@@ -533,17 +534,7 @@ function AssignForm({
     barcode: "",
     packSize: "1",
   });
-  const listId = `products-${floor.id}`;
-
-  const resolve = () => {
-    const q = query.trim().toLowerCase();
-    return products.find(
-      (p) =>
-        `${p.sku} — ${p.name}`.toLowerCase() === q ||
-        p.sku.toLowerCase() === q ||
-        p.barcode.toLowerCase() === q,
-    );
-  };
+  const resolve = () => (picked ? products.find((p) => p.id === picked.id) : undefined);
 
   const draftPack = Number(draft.packSize || 1);
   const packSize =
@@ -562,7 +553,7 @@ function AssignForm({
       product = resolve();
       if (!product)
         return toast(
-          "Choose a product from the list (type SKU or name).",
+          "Search and tap a product first (type part of its name or SKU).",
           "error",
         );
     } else {
@@ -606,21 +597,10 @@ function AssignForm({
         </label>
       </div>
       {mode === "existing" ? (
-        <Field label="Product (SKU or name)">
-          <Input
-            list={listId}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Start typing…"
-            autoFocus
-            aria-label="Product"
-          />
-          <datalist id={listId}>
-            {products.map((p) => (
-              <option key={p.id} value={`${p.sku} — ${p.name}`} />
-            ))}
-          </datalist>
-        </Field>
+        <div className="flex flex-col gap-1 text-xs font-medium text-slate-600">
+          Product
+          <ProductPicker products={products} value={resolve() ?? null} onChange={setPicked} autoFocus />
+        </div>
       ) : (
         <div className="grid grid-cols-2 gap-2">
           <Field label="SKU">

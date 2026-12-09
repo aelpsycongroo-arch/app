@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { ProductPicker } from '../components/ProductPicker';
 import { Badge, Button, Card, EmptyState, Field, Input, Select, cx } from '../components/ui';
 import { newId } from '../domain/ids';
 import { floorLabel, locationCode, sortFloors } from '../domain/location';
@@ -321,8 +322,6 @@ function MatchRowView({ row, warehouseId }: { row: MatchedRow; warehouseId: stri
   const draft = useImportDraft();
   const products = useStore((s) => s.products);
   const set = (fn: Parameters<typeof draft.setOverride>[1]) => draft.setOverride(row.raw.rowNumber, fn);
-  const [productQuery, setProductQuery] = useState('');
-  const listId = `import-products-${row.raw.rowNumber}`;
   const tone = row.excluded ? 'slate' : row.ready ? (row.warnings.length ? 'amber' : 'green') : 'red';
 
   return (
@@ -374,25 +373,15 @@ function MatchRowView({ row, warehouseId }: { row: MatchedRow; warehouseId: stri
                 Use {p.sku} — {p.name}?
               </Button>
             ))}
-            <form
-              className="flex gap-1"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const q = productQuery.trim().toLowerCase();
-                const p = products.find((x) => `${x.sku} — ${x.name}`.toLowerCase() === q || x.sku.toLowerCase() === q);
-                if (p) set((o) => ({ ...o, productId: p.id, allocations: undefined }));
-              }}
-            >
-              <Input list={listId} placeholder="Choose product…" value={productQuery} onChange={(e) => setProductQuery(e.target.value)} className="w-44" aria-label={`Choose product for row ${row.raw.rowNumber}`} />
-              <datalist id={listId}>
-                {products.map((p) => (
-                  <option key={p.id} value={`${p.sku} — ${p.name}`} />
-                ))}
-              </datalist>
-              <Button size="sm" type="submit">
-                Set
-              </Button>
-            </form>
+            <div className="w-64">
+              <ProductPicker
+                compact
+                products={products}
+                value={null}
+                onChange={(p) => p && set((o) => ({ ...o, productId: p.id, allocations: undefined }))}
+                ariaLabel={`Choose product for row ${row.raw.rowNumber}`}
+              />
+            </div>
           </div>
         )}
       </td>

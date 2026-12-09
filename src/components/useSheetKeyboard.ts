@@ -40,7 +40,9 @@ export function useSheetKeyboard(ref: RefObject<HTMLElement | null>, open: boole
       window.clearTimeout(timer);
       // Wait for the keyboard to finish opening and the sheet to resize.
       timer = window.setTimeout(() => {
-        if (document.activeElement === target) target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        // Search boxes go to the top so their result list has room below them.
+        const block = target instanceof HTMLInputElement && target.type === 'search' ? 'start' : 'center';
+        if (document.activeElement === target) target.scrollIntoView({ block, behavior: 'smooth' });
       }, 320);
     };
     const onIn = (e: FocusEvent) => {
