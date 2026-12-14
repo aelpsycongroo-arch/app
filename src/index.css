@@ -99,6 +99,13 @@
 @keyframes select-dash { to { stroke-dashoffset: -0.6; } }
 .select-dash { animation: select-dash 1s linear infinite; }
 
+/* Pick order list: drag states (SortableJS) and the "moved here" flash */
+.po-ghost { opacity: 0.35; background: var(--color-brand-50); }
+.po-fallback { opacity: 0.97 !important; box-shadow: 0 10px 30px -8px rgb(15 23 42 / 0.35); border-radius: 0.75rem; background: white; }
+.po-dragging, .po-dragging * { cursor: grabbing !important; user-select: none; }
+@keyframes po-flash { from { background-color: var(--color-brand-100); } to { background-color: transparent; } }
+.po-flash { animation: po-flash 1.2s ease-out; }
+
 @media (prefers-reduced-motion: reduce) {
-  .anim-sheet, .anim-fade, .anim-pop, .path-march, .pulse-ring, .select-dash { animation: none; }
+  .anim-sheet, .anim-fade, .anim-pop, .path-march, .pulse-ring, .select-dash, .po-flash { animation: none; }
 }

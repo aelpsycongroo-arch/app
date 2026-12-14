@@ -21,3 +21,24 @@ export async function saveTextFile(fileName: string, text: string, mimeType: str
   a.click();
   URL.revokeObjectURL(a.href);
 }
+
+/**
+ * Saves a binary file (Excel, PDF) the same way as saveTextFile: a download in the browser,
+ * the system share sheet in the Android app.
+ */
+export async function saveBinaryFile(fileName: string, data: Uint8Array, mimeType: string) {
+  if (isNativeApp()) {
+    let bin = '';
+    for (let i = 0; i < data.length; i += 0x8000) bin += String.fromCharCode(...data.subarray(i, i + 0x8000));
+    const { uri } = await Filesystem.writeFile({ path: fileName, data: btoa(bin), directory: Directory.Cache });
+    await Share.share({ title: fileName, files: [uri] });
+    return;
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([data as BlobPart], { type: mimeType }));
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30_000);
+}

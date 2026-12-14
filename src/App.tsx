@@ -1,17 +1,18 @@
-import { useEffect, useRef, useState, type ComponentType } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type ComponentType } from 'react';
 import { ConfirmHost } from './components/confirm';
 import {
   IconAlert,
   IconBox,
   IconCheckCircle,
   IconInfo,
+  IconListOrder,
   IconMap,
   IconRoute,
   IconSettings,
   IconUpload,
   IconWorker,
 } from './components/icons';
-import { cx } from './components/ui';
+import { cx, Spinner } from './components/ui';
 import { ImportPage } from './pages/ImportPage';
 import { MapPage } from './pages/MapPage';
 import { ProductsPage } from './pages/ProductsPage';
@@ -21,11 +22,15 @@ import { WorkerPage } from './pages/WorkerPage';
 import { useActiveWarehouse, useStore } from './store/useStore';
 import { PAGES, useUi, type Page } from './store/ui';
 
+// Loaded on first visit: it brings drag-and-drop and its own seed list
+const PickOrderPage = lazy(() => import('./pages/PickOrderPage').then((m) => ({ default: m.PickOrderPage })));
+
 const ICONS: Record<Page, ComponentType<{ size?: number; className?: string }>> = {
   map: IconMap,
   products: IconBox,
   import: IconUpload,
   route: IconRoute,
+  order: IconListOrder,
   worker: IconWorker,
   settings: IconSettings,
 };
@@ -232,6 +237,17 @@ export default function App() {
           {page === 'products' && <ProductsPage />}
           {page === 'import' && <ImportPage />}
           {page === 'route' && <RoutePage />}
+          {page === 'order' && (
+            <Suspense
+              fallback={
+                <div className="flex items-center justify-center gap-2 py-16 text-sm text-slate-500">
+                  <Spinner /> Loading…
+                </div>
+              }
+            >
+              <PickOrderPage />
+            </Suspense>
+          )}
           {page === 'worker' && <WorkerPage />}
           {page === 'settings' && <SettingsPage />}
         </main>
@@ -242,7 +258,7 @@ export default function App() {
         ref={bottomRef}
         aria-label="Main"
         className={cx(
-          'fixed inset-x-0 bottom-0 z-20 grid grid-cols-6 border-t border-slate-200/90 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden',
+          'fixed inset-x-0 bottom-0 z-20 grid grid-cols-7 border-t border-slate-200/90 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden',
           (typing || picking) && 'hidden',
         )}
       >
@@ -256,9 +272,9 @@ export default function App() {
               onClick={() => navigate(p.id)}
               aria-current={on ? 'page' : undefined}
               aria-label={p.label}
-              className={cx('relative flex h-[58px] flex-col items-center justify-center gap-1 text-[10.5px] font-medium', on ? 'text-brand-700' : 'text-slate-500')}
+              className={cx('relative flex h-[58px] min-w-0 flex-col items-center justify-center gap-1 text-[10.5px] font-medium', on ? 'text-brand-700' : 'text-slate-500')}
             >
-              <span className={cx('flex h-7 w-12 items-center justify-center rounded-full transition-colors', on && 'bg-brand-100/80')}>
+              <span className={cx('flex h-7 w-11 items-center justify-center rounded-full transition-colors', on && 'bg-brand-100/80')}>
                 <Icon size={20} className={on ? 'text-brand-700' : 'text-slate-500'} />
               </span>
               {p.short}

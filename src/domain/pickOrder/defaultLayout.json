@@ -1,0 +1,462 @@
+{
+ "savedAt": "2026-12-11T03:05:37.538602Z",
+ "layout": [
+  {
+   "t": "g",
+   "id": "gmxiejmpp0",
+   "n": "Dog",
+   "c": false,
+   "items": [
+    {
+     "b": "8809054401748",
+     "n": "Rapokki cheese 260g /Догбуги&Гоймон бяслагтай/"
+    },
+    {
+     "b": "8809054400987",
+     "n": "Rapokki sweet&spicy 260g /Догбуги&Гоймон чихэрлэг, халуун ногоотой//"
+    },
+    {
+     "b": "8809054400574",
+     "n": "Pouch Yopokki Jjajang 240g /Догбуги жантай/"
+    },
+    {
+     "b": "8809054400888",
+     "n": "Pouch Yopokki S&S 140g /Чихэрлэг халуун ногоотой/"
+    },
+    {
+     "b": "8809054400192",
+     "n": "Yopokki cheese Cup 120g /Догбуги бяслагтай аягатай/"
+    },
+    {
+     "b": "8809054400567",
+     "n": "Pouch Yopokki Golden onion Butter 240g"
+    },
+    {
+     "b": "8809054403247",
+     "n": "Pouch Yopokki Rose 240g"
+    },
+    {
+     "b": "8809054409348",
+     "n": "Pouch Yopokki Cheese 240g /2 хүн, бяслагтай/"
+    },
+    {
+     "b": "8809054402974",
+     "n": "Yopokki cheese Big Bowl 180g /Догбуги баяслагтай аягатай/"
+    },
+    {
+     "b": "8809054402356",
+     "n": "Rapokki cheese Cup 145g /Догбуги&Гоймон бяслагтай/"
+    },
+    {
+     "b": "8809054409034",
+     "n": "Yopokki S&S Cup 140g /Догбуги чихэрлэг, халуун ногоотой/"
+    },
+    {
+     "b": "8809054409652",
+     "n": "Pouch Yopokki S&S 280g /2 хүн, чихэрлэг халуун ногоотой/"
+    },
+    {
+     "b": "8809054402967",
+     "n": "Yopokki S&S Big bowl 210g /Догбуги чихэрлэг, халуун ногоотой/"
+    },
+    {
+     "b": "8809054402738",
+     "n": "Rapokki jjajang 145g cup/Гоймонтой догбуги жантай/"
+    },
+    {
+     "b": "8809054402349",
+     "n": "Rapokki Sweet spicy Cup 145g /Догбуги&Гоймон/"
+    },
+    {
+     "b": "8809054401489",
+     "n": "Matamun rice cake stick 600g /зүсмэл догбуги/"
+    },
+    {
+     "b": "8809054400864",
+     "n": "Pouch Yopokki Cheese 120g /1 хүн, бяслагтай/"
+    },
+    {
+     "b": "8809054401496",
+     "n": "Matamun rice cake slice 600g /нимгэн хавтгай догбуги/"
+    }
+   ]
+  },
+  {
+   "t": "p",
+   "b": "8656021443399",
+   "n": "Don Dae Mong 340g /Pork luncheon meat/"
+  },
+  {
+   "t": "p",
+   "b": "8801062014002",
+   "n": "DORITOS BBQ 84g"
+  },
+  {
+   "t": "p",
+   "b": "8801062014019",
+   "n": "DORITOS BBQ 172g Doritos"
+  },
+  {
+   "t": "p",
+   "b": "8801062383351",
+   "n": "DORITOS CHEESE 172g Doritos"
+  },
+  {
+   "t": "p",
+   "b": "8809151900069",
+   "n": "Далайн байцаа 20 гр /энгийн/"
+  },
+  {
+   "t": "p",
+   "b": "8809151900526",
+   "n": "Далайн байцаа 20 гр /оливтой/"
+  },
+  {
+   "t": "p",
+   "b": "8809151909277",
+   "n": "Далайн байцаа 20гр /Kokoma gim хүүхдийн/"
+  },
+  {
+   "t": "p",
+   "b": "6904417011946",
+   "n": "NANJIE SOUP BIG BOWL /ҮХРИЙН МАХ ХАЛУУН НОГООТОЙ 148гр/"
+  },
+  {
+   "t": "p",
+   "b": "6904417011977",
+   "n": "NANJIE SOUP BIG BOWL /ТАХИАН МАХТАЙ148гр/"
+  },
+  {
+   "t": "p",
+   "b": "6904417011984",
+   "n": "NANJIE SOUP BIG BOWL /ГАХАЙН МАХТАЙ 148гр/"
+  },
+  {
+   "t": "p",
+   "b": "8656021443450",
+   "n": "NANJIE SOUP BIG BOWL /Мөнгөтэй мөөгтэй гоймон 123г/"
+  },
+  {
+   "t": "p",
+   "b": "8809441828271",
+   "n": "Hershey Choco Almond chaltteok pies 220g"
+  },
+  {
+   "t": "p",
+   "b": "8801062247431",
+   "n": "CHIC CHOC ORIGINAL 6+2 120g"
+  },
+  {
+   "t": "p",
+   "b": "8809151900557",
+   "n": "Далайн байцаа нунтаг 60гр."
+  },
+  {
+   "t": "p",
+   "b": "8801045520124",
+   "n": "JINRAMEN HOT 120g(5*8)"
+  },
+  {
+   "t": "p",
+   "b": "8801045571638",
+   "n": "Ottogi Jin Ramen (Spicy) Large Cup 110g /"
+  },
+  {
+   "t": "p",
+   "b": "8809260940406",
+   "n": "SAMJIN Komiang pie choco peanut"
+  },
+  {
+   "t": "p",
+   "b": "8809260941120",
+   "n": "Komiang-Choco & Peanut Pie Mini (16g * 10pcs)"
+  },
+  {
+   "t": "p",
+   "b": "8809260945487",
+   "n": "SAMJIN X-5 Peanut crunch bar"
+  },
+  {
+   "t": "p",
+   "b": "8801073106079",
+   "n": "Yukgaejang Cup Noodle /Үхрийн махтай халуун ногоотой/86 гр"
+  },
+  {
+   "t": "p",
+   "b": "8801073210967",
+   "n": "Cheese Buldak Big Bowl"
+  },
+  {
+   "t": "p",
+   "b": "8801382147565",
+   "n": "Nature's Dr.Aloe 8% PET 500ml×20"
+  },
+  {
+   "t": "g",
+   "id": "gL",
+   "n": "L",
+   "c": false,
+   "items": [
+    {
+     "b": "8801382146056",
+     "n": "WJ-GY 15 COLA PET 1.5L"
+    },
+    {
+     "b": "8801382146063",
+     "n": "WJ-GY 815 CIDER PET 1.5L"
+    },
+    {
+     "b": "8801382146698",
+     "n": "WJ-Nature's YOGUR PEACH PET 1.5L"
+    },
+    {
+     "b": "8801382147275",
+     "n": "WJ-Nature's YOGUR PINEAPPLE PET 1.5"
+    },
+    {
+     "b": "8801382146704",
+     "n": "WJ-Nature's YOGUR APPLE PET 1.5L"
+    },
+    {
+     "b": "8801382144434",
+     "n": "Nature's Dr.Aloe 8% PET 1.5l×12"
+    },
+    {
+     "b": "8801382127963",
+     "n": "WJ-Nature's Tangerine PET 1.5L"
+    },
+    {
+     "b": "8801382128007",
+     "n": "WJ-Nature's Carrot PET 1.5L"
+    },
+    {
+     "b": "8801382144236",
+     "n": "WJ-Zaiyeonun pear 1.5L"
+    },
+    {
+     "b": "8801382139478",
+     "n": "WJ-Zaiyeonun Blueberry1.5L"
+    },
+    {
+     "b": "8801382127987",
+     "n": "WJ-Zaiyeonun Grape Juice1.5L"
+    },
+    {
+     "b": "8801382134909",
+     "n": "WJ-Zaiyeonun Apple Juice1.5L"
+    },
+    {
+     "b": "8801382137900",
+     "n": "WJ-Zaiyeonun Mango Juice1.5L"
+    },
+    {
+     "b": "8801382151913",
+     "n": "WJ-Zaiyeonun Orange Juice1.5L"
+    }
+   ]
+  },
+  {
+   "t": "g",
+   "id": "gml",
+   "n": "ml",
+   "c": false,
+   "items": [
+    {
+     "b": "8801382147572",
+     "n": "Nature's Dr.Aloe 8% CAN (240mlx6)x5"
+    },
+    {
+     "b": "8801382146926",
+     "n": "WJ-Nature's YOGUR APPLE PET 340ml"
+    },
+    {
+     "b": "8801382146919",
+     "n": "WJ-Nature's YOGUR PEACH PET 340ml"
+    },
+    {
+     "b": "8809344661852",
+     "n": "WJ-GY 815 COLA CAN 250ml"
+    },
+    {
+     "b": "8801382146032",
+     "n": "WJ-GY 815 CIDER CAN 250ml"
+    },
+    {
+     "b": "8801382150411",
+     "n": "WJ-Nature's Shine Muscat 180㎖"
+    },
+    {
+     "b": "8801382151876",
+     "n": "WJ-Nature's Aloe Can 180㎖"
+    },
+    {
+     "b": "8801382128557",
+     "n": "WJ-Green Plum CAN 180㎖"
+    },
+    {
+     "b": "8801382150961",
+     "n": "WJ-Nature's Mango Juice180㎖"
+    },
+    {
+     "b": "8801382128465",
+     "n": "WJ-Nature's HighCalcium Orange CAN180ml"
+    },
+    {
+     "b": "8801382151920",
+     "n": "WJ-Nature's green plum zero can 350ml"
+    },
+    {
+     "b": "8801382149835",
+     "n": "WJ-TEAZLE Sparkling Citron CAN 340ml"
+    },
+    {
+     "b": "8801382149842",
+     "n": "WJ-TEAZLE Sparkling Peach CAN 340ml"
+    },
+    {
+     "b": "8809288634936",
+     "n": "DUNKIN ZERO SPARKLING PLUM"
+    },
+    {
+     "b": "8809288634912",
+     "n": "DUNKIN ZERO SPARKLING PEAR"
+    }
+   ]
+  },
+  {
+   "t": "p",
+   "b": "8801382137917",
+   "n": "WJ-Nature's Мандарин Tangerine PET 500ml"
+  },
+  {
+   "t": "p",
+   "b": "8809054401472",
+   "n": "Yopokki Dak Galbi 130g cup"
+  },
+  {
+   "t": "p",
+   "b": "8809054403841",
+   "n": "Yopokki Spicy Carbonara 120g cup"
+  },
+  {
+   "t": "p",
+   "b": "8809054404176",
+   "n": "Yopokki Japchae Original 38g cup"
+  },
+  {
+   "t": "p",
+   "b": "8809054404213",
+   "n": "Yopokki Japchae Spicy 38g cup"
+  },
+  {
+   "t": "p",
+   "b": "8656021443405",
+   "n": "Классик Вкус Үхэр 60гр 42ш"
+  },
+  {
+   "t": "p",
+   "b": "8656021443412",
+   "n": "Классик Вкус Тахиа 60гр 42ш"
+  },
+  {
+   "t": "p",
+   "b": "6958106003279",
+   "n": "Magic sponges 10 pcs"
+  },
+  {
+   "t": "p",
+   "b": "8801252023111",
+   "n": "Clean Bag 30*45 100ш"
+  },
+  {
+   "t": "p",
+   "b": "3",
+   "n": "Тоглоом LОL BALL Хайрцагтай"
+  },
+  {
+   "t": "p",
+   "b": "4",
+   "n": "THE JUSTICE SUPER HERO METAL CAR 1122"
+  },
+  {
+   "t": "p",
+   "b": "6941848244741",
+   "n": "Labubu exciting macaron"
+  },
+  {
+   "t": "p",
+   "b": "6941848255204",
+   "n": "Labubu have a seat"
+  },
+  {
+   "t": "p",
+   "b": "6958106003309",
+   "n": "Шил толь цонх болон тавилгын цэвэрлэгээний алчуур"
+  },
+  {
+   "t": "p",
+   "b": "4061459443790",
+   "n": "FIERY RAMEN hot chicken carbonara"
+  },
+  {
+   "t": "p",
+   "b": "4061461060244",
+   "n": "FIERY RAMEN hot chicken cheese"
+  },
+  {
+   "t": "p",
+   "b": "4061461060251",
+   "n": "FIERY RAMEN spicy hot chicken"
+  },
+  {
+   "t": "p",
+   "b": "8809260947375",
+   "n": "Cheese Ball 225g"
+  },
+  {
+   "t": "p",
+   "b": "8809260947153",
+   "n": "Cheese Ball 42g"
+  },
+  {
+   "t": "p",
+   "b": "8809260947665",
+   "n": "Takoyaki Ball 42g"
+  },
+  {
+   "t": "p",
+   "b": "8809054401281",
+   "n": "Yopokki snack sweet spicy 50g"
+  },
+  {
+   "t": "p",
+   "b": "8809054401328",
+   "n": "Yopokki snack Cheese spicy 50g"
+  },
+  {
+   "t": "p",
+   "b": "8809054402073",
+   "n": "Yopokki snack Pizza 50g"
+  },
+  {
+   "t": "p",
+   "b": "8656021443016",
+   "n": "HANA 24-10 өдөр."
+  },
+  {
+   "t": "p",
+   "b": "8656021443078",
+   "n": "HANA 29-10 Шөнө."
+  },
+  {
+   "t": "p",
+   "b": "8656021443085",
+   "n": "HANA 42-06 Шөнө."
+  },
+  {
+   "t": "p",
+   "b": "8656021443115",
+   "n": "HANA family 00 цаас 6 ш"
+  }
+ ]
+}

@@ -1,3 +1,5 @@
+import type { PoLayout } from './pickOrder/model';
+
 /** Painted cell kinds. Cells without an entry are open floor (walkable). */
 export type CellKind = 'aisle' | 'wall';
 
@@ -146,4 +148,6 @@ export interface Settings {
   cellSizeMeters: number;
   /** When true, workers may only walk on painted aisle cells. */
   aisleOnly: boolean;
+  /** Pick order: products in shelf (walking) order, with categories. Missing = the built-in seed list. */
+  pickOrder?: { layout: PoLayout; updatedAt: number };
 }

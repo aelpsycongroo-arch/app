@@ -307,6 +307,25 @@ export const IconEye = make(
   </>,
   'IconEye',
 );
+export const IconListOrder = make(
+  <>
+    <path d="M10 6h10M10 12h10M10 18h10" />
+    <path d="M4 5l1.5-1v5" />
+    <path d="M3.8 14.2a1.4 1.4 0 0 1 2.6.6c0 1-2.6 2.2-2.6 3.2h2.8" />
+  </>,
+  'IconListOrder',
+);
+export const IconGrip = make(
+  <>
+    <circle cx="9" cy="6" r="1.1" fill="currentColor" stroke="none" />
+    <circle cx="15" cy="6" r="1.1" fill="currentColor" stroke="none" />
+    <circle cx="9" cy="12" r="1.1" fill="currentColor" stroke="none" />
+    <circle cx="15" cy="12" r="1.1" fill="currentColor" stroke="none" />
+    <circle cx="9" cy="18" r="1.1" fill="currentColor" stroke="none" />
+    <circle cx="15" cy="18" r="1.1" fill="currentColor" stroke="none" />
+  </>,
+  'IconGrip',
+);
 export const IconMore = make(
   <>
     <circle cx="5.5" cy="12" r="1" fill="currentColor" />

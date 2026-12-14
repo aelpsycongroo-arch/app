@@ -1,11 +1,12 @@
 import { create } from 'zustand';
 
-export type Page = 'map' | 'products' | 'import' | 'route' | 'worker' | 'settings';
+export type Page = 'map' | 'products' | 'import' | 'route' | 'order' | 'worker' | 'settings';
 export const PAGES: { id: Page; label: string; short: string; description: string }[] = [
   { id: 'map', label: 'Warehouse Map', short: 'Map', description: 'Layout, blocks and stock' },
   { id: 'products', label: 'Products', short: 'Products', description: 'Catalog and locations' },
   { id: 'import', label: 'Import Picking List', short: 'Import', description: 'Spreadsheet to picking list' },
   { id: 'route', label: 'Picking Route', short: 'Route', description: 'Planned walking route' },
+  { id: 'order', label: 'Pick Order', short: 'Order', description: 'Shelf order and document sorting' },
   { id: 'worker', label: 'Worker Mode', short: 'Picking', description: 'Step-by-step picking' },
   { id: 'settings', label: 'Settings', short: 'Settings', description: 'Preferences and data' },
 ];

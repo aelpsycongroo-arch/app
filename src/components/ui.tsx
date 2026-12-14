@@ -5,6 +5,7 @@ import {
   useState,
   type ButtonHTMLAttributes,
   type InputHTMLAttributes,
+  type Ref,
   type ReactNode,
   type SelectHTMLAttributes,
 } from 'react';
@@ -100,7 +101,7 @@ export function Spinner({ className }: { className?: string }) {
 const FIELD =
   'h-9 rounded-lg border border-slate-300/90 bg-white px-2.5 text-sm text-slate-900 shadow-xs placeholder:text-slate-400 transition-[border-color,box-shadow] hover:border-slate-400/80 focus:border-brand-500 focus:outline-none focus:ring-[3px] focus:ring-brand-500/15 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400';
 
-export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
+export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement> }) {
   return <input className={cx(FIELD, 'min-w-0', className)} {...props} />;
 }
 
