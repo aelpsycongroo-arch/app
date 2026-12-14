@@ -209,7 +209,8 @@ export const useStore = create<AppState>()((set, get) => {
   };
 
   const addMovement = (m: Omit<Movement, 'id' | 'createdAt' | 'day'>) => {
-    const now = Date.now();
+    // strictly increasing, so records keep their order after a reload
+    const now = Math.max(Date.now(), (get().movements.at(-1)?.createdAt ?? 0) + 1);
     const movement: Movement = { ...m, id: newId(), createdAt: now, day: localDay(now) };
     set({ movements: [...get().movements, movement] });
     put('movements', movement);
@@ -543,7 +544,8 @@ export const useStore = create<AppState>()((set, get) => {
         barcode: input.barcode.trim(),
         name,
         category: input.category.trim(),
-        ...(packSize > 1 ? { packSize } : {}),
+        // kept when given, even 1: a product with no value yet is asked for it when stock is assigned
+        ...(input.packSize !== undefined ? { packSize } : {}),
       };
       const exists = get().products.some((p) => p.id === product.id);
       set({ products: exists ? get().products.map((p) => (p.id === product.id ? product : p)) : [...get().products, product] });

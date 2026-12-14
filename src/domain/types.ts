@@ -55,7 +55,7 @@ export interface Product {
   barcode: string;
   name: string;
   category: string;
-  /** Units in one pack (inner pack / case). Missing or 1 = counted in single units only. */
+  /** Units in one pack (inner pack / case). 1 = single units only; missing = not set yet (asked when stock is assigned). */
   packSize?: number;
 }
 

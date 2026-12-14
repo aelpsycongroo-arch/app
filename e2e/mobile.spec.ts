@@ -16,7 +16,17 @@ test('phone layout: bottom navigation, block sheet, picking and confirm dialogs'
   // Tapping a block opens the bottom sheet editor.
   await page.getByTestId('block-A').tap();
   await expect(page.getByTestId('block-panel')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Assign product' })).toBeVisible();
+  await page.getByRole('button', { name: /Position & size/ }).click();
   await expect(page.getByLabel('Block column')).toBeVisible();
+  // One tap on a search result picks it, and the search box keeps the focus until then
+  await page.getByRole('button', { name: 'Assign product' }).tap();
+  const search = page.getByLabel('Product', { exact: true });
+  await search.fill('snack');
+  await page.getByRole('listbox', { name: 'Matching products' }).locator('button').first().tap();
+  await expect(page.getByTestId('picked-product')).toBeVisible();
+  await expect(page.getByTestId('assign-form').locator('input:focus')).toHaveCount(1);
+  await page.getByTestId('assign-form').getByRole('button', { name: 'Cancel' }).tap();
   await page.getByRole('button', { name: 'Close panel' }).click();
   await expect(page.getByTestId('block-panel')).toHaveCount(0);
 

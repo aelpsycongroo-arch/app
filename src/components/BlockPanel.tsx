@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { validateBlockRect } from "../domain/grid";
 import { ProductPicker } from './ProductPicker';
 import { floorLabel, locationCode, sortFloors } from "../domain/location";
@@ -18,7 +18,6 @@ import {
   IconCopy,
   IconFit,
   IconInfo,
-  IconLayers,
   IconPencil,
   IconPlus,
   IconTrash,
@@ -32,7 +31,6 @@ import {
   IconButton,
   Input,
   NumberInput,
-  SearchInput,
   Section,
   Segmented,
   cx,
@@ -61,13 +59,9 @@ export function BlockPanel({
   block: Block;
   onClose: () => void;
 }) {
-  const store = useStore.getState;
-  const toast = useUi((s) => s.toast);
   const inventory = useStore((s) => s.inventory);
   const products = useStore((s) => s.products);
-  const [code, setCode] = useState(block.code);
-  const [search, setSearch] = useState("");
-  const [assignFloor, setAssignFloor] = useState<string | null>(null);
+  const [assigning, setAssigning] = useState(false);
   const [copyOpen, setCopyOpen] = useState(false);
 
   const productById = useMemo(
@@ -75,127 +69,92 @@ export function BlockPanel({
     [products],
   );
   const records = inventory.filter((r) => r.blockId === block.id);
-  const q = search.trim().toLowerCase();
-  const matches = (p: Product | undefined) =>
-    !q ||
-    (p &&
-      [p.sku, p.name, p.category, p.barcode].some((v) =>
-        v.toLowerCase().includes(q),
-      ));
   const floors = sortFloors(block.floors);
   const totalUnits = records.reduce((s, r) => s + r.quantity, 0);
-  const skuCount = new Set(records.map((r) => r.productId)).size;
-
-  const saveCode = () => {
-    if (code === block.code) return;
-    const err = store().updateBlock(block.id, { code });
-    if (err) {
-      toast(err, "error");
-      setCode(block.code);
-    } else setCode(code.trim().toUpperCase());
-  };
 
   return (
     <div className="flex min-h-full flex-col" data-testid="block-panel">
-      {/* Block info */}
-      <div className="sticky top-0 z-10 border-b border-slate-200/80 bg-white/95 px-4 pb-3 pt-4 backdrop-blur">
-        <div className="flex items-start gap-3">
-          <div className="flex h-11 min-w-11 items-center justify-center rounded-xl bg-brand-600 px-2 text-lg font-bold tracking-tight text-white shadow-xs">
-            {block.code}
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="text-[11px] font-medium uppercase tracking-wider text-slate-400">Storage block</div>
-            <div className="mt-0.5 flex items-center gap-2">
-              <Input
-                aria-label="Block ID"
-                value={code}
-                onChange={(e) => setCode(e.target.value.toUpperCase())}
-                onBlur={saveCode}
-                onKeyDown={(e) =>
-                  e.key === "Enter" && (e.target as HTMLInputElement).blur()
-                }
-                className="h-8 w-28 font-mono text-sm font-semibold"
-                title="Block ID — used in location codes such as A-F1"
-              />
-            </div>
-          </div>
-          <IconButton label="Close panel" onClick={onClose} className="-mr-1.5 -mt-1">
-            <IconX size={18} />
-          </IconButton>
+      {/* Block ID · units · outgoing */}
+      <div className="sticky top-0 z-10 flex items-center gap-3 border-b border-slate-200/80 bg-white/95 px-4 py-3 backdrop-blur">
+        <div
+          className="flex h-11 min-w-11 items-center justify-center rounded-xl bg-brand-600 px-2 text-lg font-bold tracking-tight text-white shadow-xs"
+          aria-label={`Block ${block.code}`}
+          data-testid="block-code"
+        >
+          {block.code}
         </div>
-        <div className="mt-3 grid grid-cols-3 gap-2">
-          <MiniStat label="Floors" value={floors.length} />
-          <MiniStat label="SKUs" value={skuCount} />
-          <MiniStat label="Units" value={totalUnits.toLocaleString()} />
+        <div className="min-w-0 flex-1 leading-tight">
+          <div className="num truncate text-lg font-semibold text-slate-900" data-testid="block-units">
+            {totalUnits.toLocaleString()}
+          </div>
+          <div className="text-xs text-slate-500">units</div>
         </div>
         <OutgoingToggle block={block} />
+        <IconButton label="Close panel" onClick={onClose} className="-mr-1.5">
+          <IconX size={18} />
+        </IconButton>
       </div>
 
-      <Section title="Position & size" icon={<IconFit size={16} />} meta={`col ${block.x + 1} · row ${block.y + 1} · ${block.w}×${block.h}`}>
-        <Geometry block={block} />
-      </Section>
-
-      <Section
-        title="Floors & stock"
-        icon={<IconLayers size={16} />}
-        meta={`${floors.length} floor${floors.length === 1 ? "" : "s"} · ${records.length} assignment${records.length === 1 ? "" : "s"}`}
-      >
-        <div className="mb-3 flex items-center gap-2">
-          <SearchInput
-            placeholder="Search products in this block…"
-            aria-label="Search products in this block"
-            value={search}
-            onValueChange={setSearch}
-            className="flex-1"
-          />
+      {/* Assign product: the main action */}
+      <div className="px-4 pt-3">
+        {assigning && floors.length ? (
+          <div className="rounded-xl border border-brand-200 bg-brand-50/50 p-3">
+            <AssignForm block={block} floors={floors} onDone={() => setAssigning(false)} />
+          </div>
+        ) : (
           <Button
-            variant="secondary"
-            onClick={() => store().addFloor(block.id)}
+            variant="primary"
+            className="w-full"
             icon={<IconPlus size={16} />}
+            disabled={!floors.length}
+            onClick={() => setAssigning(true)}
           >
-            Add floor
+            Assign product
           </Button>
-        </div>
-        <div className="flex flex-col gap-2">
-          {floors.map((floor) => {
-            const floorRecords = records.filter(
-              (r) =>
-                r.floorId === floor.id && matches(productById.get(r.productId)),
-            );
-            if (q && floorRecords.length === 0) return null;
-            return (
-              <FloorRow
-                key={floor.id}
-                block={block}
-                floor={floor}
-                records={floorRecords.map((r) => ({
-                  record: r,
-                  product: productById.get(r.productId)!,
-                }))}
-                assigning={assignFloor === floor.id}
-                onAssign={() =>
-                  setAssignFloor(assignFloor === floor.id ? null : floor.id)
-                }
-              />
-            );
-          })}
-        </div>
-        {q && !records.some((r) => matches(productById.get(r.productId))) && (
-          <p className="rounded-lg bg-slate-50 px-3 py-3 text-sm text-slate-500">
-            No products in block {block.code} match “{search}”.
-          </p>
         )}
+      </div>
+
+      {/* Floors and their products */}
+      <div className="flex flex-col gap-2 px-4 pb-3 pt-3">
+        {floors.map((floor) => (
+          <FloorRow
+            key={floor.id}
+            block={block}
+            floor={floor}
+            records={records
+              .filter((r) => r.floorId === floor.id && productById.has(r.productId))
+              .map((r) => ({ record: r, product: productById.get(r.productId)! }))}
+          />
+        ))}
         {floors.length === 0 && (
           <p className="rounded-lg bg-slate-50 px-3 py-3 text-sm text-slate-500">
             This block has no floors. Add one to store products.
           </p>
         )}
+        <button
+          type="button"
+          onClick={() => useStore.getState().addFloor(block.id)}
+          className="inline-flex items-center gap-1 self-start rounded-md px-1.5 py-1 text-xs font-semibold text-brand-700 hover:bg-brand-50"
+        >
+          <IconPlus size={13} />
+          Add floor
+        </button>
+      </div>
+
+      <Section
+        title="Position & size"
+        icon={<IconFit size={16} />}
+        meta={`col ${block.x + 1} · row ${block.y + 1} · ${block.w}×${block.h}`}
+        defaultOpen={false}
+        className="border-t"
+      >
+        <Geometry block={block} />
       </Section>
 
       <Section
         title="Copy block"
         icon={<IconCopy size={16} />}
-        meta={copyOpen ? undefined : "Duplicate with the same stock"}
+        meta={copyOpen ? undefined : "Same size and stock"}
         open={copyOpen}
         onOpenChange={setCopyOpen}
         testId="copy-block"
@@ -225,24 +184,19 @@ function OutgoingToggle({ block }: { block: Block }) {
       type="button"
       role="switch"
       aria-checked={on}
+      aria-label="Outgoing block"
+      title="Outgoing block: dispatch takes stock from it, returns come back to it"
       data-testid="outgoing-toggle"
       onClick={() => useStore.getState().setBlockOutgoing(block.id, !on)}
       className={cx(
-        "mt-2 flex w-full items-center gap-3 rounded-lg border px-3 py-2 text-left transition-colors",
+        "flex h-9 shrink-0 items-center gap-2 rounded-full border pl-2.5 pr-1.5 text-xs font-semibold transition-colors",
         on
-          ? "border-amber-300 bg-amber-50 text-amber-900"
-          : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50",
+          ? "border-amber-300 bg-amber-50 text-amber-800"
+          : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50",
       )}
     >
-      <IconTruck size={18} className={on ? "text-amber-600" : "text-slate-400"} />
-      <span className="min-w-0 flex-1">
-        <span className="block text-sm font-medium">Outgoing block</span>
-        <span className="block text-xs leading-snug opacity-75">
-          {on
-            ? "Dispatch takes stock from here; returns come back here."
-            : "Mark it to dispatch from it and take returns into it."}
-        </span>
-      </span>
+      <IconTruck size={16} className={on ? "text-amber-600" : "text-slate-400"} />
+      Outgoing
       <span
         aria-hidden="true"
         className={cx(
@@ -258,15 +212,6 @@ function OutgoingToggle({ block }: { block: Block }) {
         />
       </span>
     </button>
-  );
-}
-
-function MiniStat({ label, value }: { label: string; value: ReactNode }) {
-  return (
-    <div className="rounded-lg bg-slate-50 px-2.5 py-1.5 ring-1 ring-inset ring-slate-200/70">
-      <div className="num text-sm font-semibold text-slate-900">{value}</div>
-      <div className="text-[11px] text-slate-500">{label}</div>
-    </div>
   );
 }
 
@@ -394,14 +339,10 @@ function FloorRow({
   block,
   floor,
   records,
-  assigning,
-  onAssign,
 }: {
   block: Block;
   floor: Floor;
   records: { record: InventoryRecord; product: Product }[];
-  assigning: boolean;
-  onAssign: () => void;
 }) {
   const store = useStore.getState;
   const toast = useUi((s) => s.toast);
@@ -412,7 +353,7 @@ function FloorRow({
 
   return (
     <div
-      className={cx("rounded-xl border bg-white transition-colors", assigning ? "border-brand-300 ring-2 ring-brand-500/10" : "border-slate-200")}
+      className="rounded-xl border border-slate-200 bg-white"
       data-testid={`floor-row-${code}`}
     >
       <div className="flex items-center gap-2 px-3 py-2">
@@ -435,10 +376,10 @@ function FloorRow({
         ) : (
           <span className="min-w-0 truncate text-sm font-medium text-slate-800">{floorLabel(floor)}</span>
         )}
-        <span className="num ml-auto hidden whitespace-nowrap text-xs text-slate-400 sm:inline">
+        <span className="num ml-auto whitespace-nowrap text-xs text-slate-400">
           {records.length ? `${units.toLocaleString()} units` : "Empty"}
         </span>
-        <div className="ml-auto flex items-center gap-0.5 sm:ml-1">
+        <div className="flex items-center gap-0.5">
           <IconButton size="sm" label={`Rename ${floorLabel(floor)}`} onClick={() => setEditing(true)}>
             <IconPencil size={15} />
           </IconButton>
@@ -461,15 +402,6 @@ function FloorRow({
           >
             <IconTrash size={15} />
           </IconButton>
-          <Button
-            size="sm"
-            variant={assigning ? "ghost" : records.length ? "secondary" : "subtle"}
-            onClick={onAssign}
-            icon={assigning ? undefined : <IconPlus size={14} />}
-            className="ml-1"
-          >
-            {assigning ? "Cancel" : "Assign product"}
-          </Button>
         </div>
       </div>
       {records.length > 0 && (
@@ -508,11 +440,6 @@ function FloorRow({
             </li>
           ))}
         </ul>
-      )}
-      {assigning && (
-        <div className="rounded-b-xl border-t border-brand-100 bg-brand-50/50 px-3 py-3">
-          <AssignForm block={block} floor={floor} onDone={onAssign} />
-        </div>
       )}
     </div>
   );
@@ -652,24 +579,29 @@ function AddQtyFields({
   loose,
   setPacks,
   setLoose,
+  autoFocus,
 }: {
   packSize: number;
   packs: string;
   loose: string;
   setPacks: (v: string) => void;
   setLoose: (v: string) => void;
+  autoFocus?: boolean;
 }) {
   const field = (
     label: string,
     v: string,
     set: (v: string) => void,
     aria: string,
+    focus?: boolean,
   ) => (
     <Field label={label}>
       <Input
         type="text"
         inputMode="numeric"
+        enterKeyHint="done"
         value={v}
+        autoFocus={focus}
         onFocus={(e) => e.currentTarget.select()}
         onChange={(e) => set(digitsOnly(e.target.value))}
         className="num w-24"
@@ -678,10 +610,10 @@ function AddQtyFields({
     </Field>
   );
   if (packSize <= 1)
-    return field("Quantity", loose, setLoose, "Quantity to assign");
+    return field("Quantity", loose, setLoose, "Quantity to assign", autoFocus);
   return (
     <>
-      {field(`Packs (×${packSize})`, packs, setPacks, "Packs to assign")}
+      {field(`Packs (×${packSize})`, packs, setPacks, "Packs to assign", autoFocus)}
       {field("Loose units", loose, setLoose, "Loose units to assign")}
       <div className="pb-2 text-sm text-slate-600">
         ={" "}
@@ -698,24 +630,30 @@ function AddQtyFields({
   );
 }
 
+/**
+ * Assign a product to a floor of the block. A product whose units per pack were never set is
+ * asked for it once; the number typed is saved to the product.
+ */
 function AssignForm({
   block,
-  floor,
+  floors,
   onDone,
 }: {
   block: Block;
-  floor: Floor;
+  floors: Floor[];
   onDone: () => void;
 }) {
   const store = useStore.getState;
   const products = useStore((s) => s.products);
   const toast = useUi((s) => s.toast);
+  const [floorId, setFloorId] = useState(floors[0].id);
   const [mode, setMode] = useState<"existing" | "new">(
     products.length ? "existing" : "new",
   );
   const [picked, setPicked] = useState<Product | null>(null);
-  const [packs, setPacks] = useState("0");
-  const [loose, setLoose] = useState("1");
+  const [packs, setPacks] = useState("");
+  const [loose, setLoose] = useState("");
+  const [packText, setPackText] = useState("");
   const [draft, setDraft] = useState({
     sku: "",
     name: "",
@@ -723,13 +661,26 @@ function AssignForm({
     barcode: "",
     packSize: "1",
   });
-  const resolve = () => (picked ? products.find((p) => p.id === picked.id) : undefined);
+  const floor = floors.find((f) => f.id === floorId) ?? floors[0];
+  const code = locationCode(block, floor);
+  const product = picked ? products.find((p) => p.id === picked.id) : undefined;
+  const askPack = mode === "existing" && !!product && product.packSize === undefined;
 
   const draftPack = Number(draft.packSize || 1);
   const packSize =
-    mode === "existing" ? packSizeOf(resolve()) : draftPack > 1 ? draftPack : 1;
+    mode === "existing" ? packSizeOf(product) : draftPack > 1 ? draftPack : 1;
+
+  const savePack = () => {
+    if (!product) return;
+    const n = Number(packText.trim() || "1");
+    if (!Number.isInteger(n) || n < 1 || n > MAX_PACK_SIZE)
+      return toast(`Units per pack must be a whole number from 1 to ${MAX_PACK_SIZE}.`, "error");
+    const res = store().saveProduct({ ...product, packSize: n });
+    if (res.error) toast(res.error, "error");
+  };
 
   const submit = () => {
+    if (askPack) return savePack();
     const quantity = packTotal(
       Number(packs || 0),
       Number(loose || 0),
@@ -737,10 +688,10 @@ function AssignForm({
     );
     if (!Number.isInteger(quantity) || quantity < 0)
       return toast("Quantity must be a whole number ≥ 0.", "error");
-    let product: Product | undefined;
+    let target: Product | undefined;
     if (mode === "existing") {
-      product = resolve();
-      if (!product)
+      target = product;
+      if (!target)
         return toast(
           "Search and tap a product first (type part of its name or SKU).",
           "error",
@@ -748,40 +699,70 @@ function AssignForm({
     } else {
       const res = store().saveProduct({ ...draft, packSize: draftPack || 1 });
       if (res.error) return toast(res.error, "error");
-      product = res.product;
+      target = res.product;
     }
-    const err = store().assignStock(product!.id, block.id, floor.id, quantity);
+    const err = store().assignStock(target!.id, block.id, floor.id, quantity);
     if (err) return toast(err, "error");
-    toast(
-      `${product!.name} assigned to ${locationCode(block, floor)}.`,
-      "success",
-    );
+    toast(`${target!.name} assigned to ${code}.`, "success");
     onDone();
   };
 
   return (
     <form
       className="flex flex-col gap-3"
+      data-testid="assign-form"
       onSubmit={(e) => {
         e.preventDefault();
         submit();
       }}
     >
-      <Segmented
-        size="sm"
-        value={mode}
-        onChange={setMode}
-        ariaLabel="Product source"
-        className="self-start"
-        options={[
-          { id: "existing", label: "Existing product" },
-          { id: "new", label: "New product" },
-        ]}
-      />
+      <div className="flex flex-wrap items-center gap-2">
+        <Segmented
+          size="sm"
+          value={mode}
+          onChange={setMode}
+          ariaLabel="Product source"
+          options={[
+            { id: "existing", label: "Existing product" },
+            { id: "new", label: "New product" },
+          ]}
+        />
+        <button
+          type="button"
+          onClick={onDone}
+          className="ml-auto rounded px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-white"
+        >
+          Cancel
+        </button>
+      </div>
+
+      {floors.length > 1 && (
+        <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="Floor">
+          <span className="mr-0.5 text-xs font-medium text-slate-600">Floor</span>
+          {floors.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              role="radio"
+              aria-checked={f.id === floor.id}
+              onClick={() => setFloorId(f.id)}
+              className={cx(
+                "h-8 min-w-10 rounded-lg px-2.5 text-sm font-semibold ring-1 ring-inset transition-colors",
+                f.id === floor.id
+                  ? "bg-brand-600 text-white ring-brand-600"
+                  : "bg-white text-slate-700 ring-slate-200 hover:bg-slate-50",
+              )}
+            >
+              F{f.level}
+            </button>
+          ))}
+        </div>
+      )}
+
       {mode === "existing" ? (
         <div className="flex flex-col gap-1 text-xs font-medium text-slate-600">
           Product
-          <ProductPicker products={products} value={resolve() ?? null} onChange={setPicked} autoFocus />
+          <ProductPicker products={products} value={product ?? null} onChange={setPicked} autoFocus />
         </div>
       ) : (
         <div className="grid grid-cols-2 gap-2.5">
@@ -832,18 +813,50 @@ function AssignForm({
           </Field>
         </div>
       )}
-      <div className="flex flex-wrap items-end gap-2.5">
-        <AddQtyFields
-          packSize={packSize}
-          packs={packs}
-          loose={loose}
-          setPacks={setPacks}
-          setLoose={setLoose}
-        />
-        <Button type="submit" variant="primary" className="ml-auto" icon={<IconCheck size={16} />}>
-          Assign to {locationCode(block, floor)}
-        </Button>
-      </div>
+
+      {askPack ? (
+        <div data-testid="ask-pack">
+          <label className="text-xs font-medium text-slate-600" htmlFor="ask-pack-input">
+            Units per pack
+          </label>
+          <div className="mt-1.5 flex items-center gap-2">
+            <Input
+              id="ask-pack-input"
+              type="text"
+              inputMode="numeric"
+              enterKeyHint="next"
+              autoFocus
+              placeholder="e.g. 12"
+              value={packText}
+              aria-label="Units per pack"
+              onChange={(e) => setPackText(digitsOnly(e.target.value).slice(0, String(MAX_PACK_SIZE).length))}
+              className="num w-28"
+            />
+            <Button type="submit" variant="primary">
+              Next
+            </Button>
+          </div>
+          <p className="mt-1 text-[11px] leading-snug text-slate-500">
+            Asked once and saved to the product. 1 = single units.
+          </p>
+        </div>
+      ) : (
+        (mode === "new" || product) && (
+          <div className="flex flex-wrap items-end gap-2.5">
+            <AddQtyFields
+              packSize={packSize}
+              packs={packs}
+              loose={loose}
+              setPacks={setPacks}
+              setLoose={setLoose}
+              autoFocus={mode === "existing"}
+            />
+            <Button type="submit" variant="primary" className="ml-auto" icon={<IconCheck size={16} />}>
+              Assign to {code}
+            </Button>
+          </div>
+        )
+      )}
     </form>
   );
 }

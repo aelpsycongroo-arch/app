@@ -137,7 +137,14 @@ export function ProductPicker({
             <span className={compact ? 'w-24' : 'w-32'}>SKU</span>
             <span className="flex-1">Product name</span>
           </div>
-          <ul className={cx('overflow-y-auto overscroll-contain', compact ? 'max-h-48' : 'max-h-64')} role="listbox" aria-label="Matching products">
+          {/* Keep the focus in the search box while a result is tapped: otherwise the phone keyboard
+              closes first, the sheet resizes, and the tap lands on the wrong spot (or nothing). */}
+          <ul
+            className={cx('overflow-y-auto overscroll-contain', compact ? 'max-h-48' : 'max-h-64')}
+            role="listbox"
+            aria-label="Matching products"
+            onMouseDown={(e) => e.preventDefault()}
+          >
             {results.map((p) => (
               <li key={p.id} role="option" aria-selected={false}>
                 <button

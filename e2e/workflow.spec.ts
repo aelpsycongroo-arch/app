@@ -38,13 +38,14 @@ test('full workflow: layout → floors → products → import → route → wor
   await page.getByRole('button', { name: 'Create blank warehouse' }).click();
   await expect(page.getByText('16×10 grid')).toBeVisible();
 
-  // 2. Draw block A (3×2) by dragging, drop block B (2×2) with a click
+  // 2. Draw block A (3×2) by dragging, drop block B (1×1) with a click
   await page.getByRole('button', { name: 'Add block' }).click();
   await drag(page, [2, 2], [4, 3], W);
   await expect(page.getByTestId('block-A')).toBeVisible();
   await clickCell(page, 10, 2, W);
   await expect(page.getByTestId('block-B')).toBeVisible();
   await expect(page.getByTestId('block-B')).toHaveAttribute('data-state', 'empty');
+  await expect(page.getByTestId('block-panel').getByText('col 11 · row 3 · 1×1')).toBeVisible();
 
   // 3. Wall between them, then an aisle; overlapping block rejected
   await page.getByRole('button', { name: 'Wall / obstacle' }).click();
@@ -59,17 +60,18 @@ test('full workflow: layout → floors → products → import → route → wor
   await page.getByRole('button', { name: 'Select / Move' }).click();
   await drag(page, [10, 2], [11, 2], W);
   await expect(page.getByTestId('block-panel')).toBeVisible();
-  await expect(page.getByLabel('Block column')).toHaveValue('12');
+  await expect(page.getByTestId('block-panel').getByText('col 12 · row 3 · 1×1')).toBeVisible();
 
-  // 5. Block A: add a floor, rename block, assign products to separate floors
+  // 5. Block A: add a floor, assign products to separate floors
   await clickCell(page, 3, 2, W);
   const panel = page.getByTestId('block-panel');
-  await expect(panel.getByLabel('Block ID')).toHaveValue('A');
+  await expect(panel.getByTestId('block-code')).toHaveText('A');
+  await expect(panel.getByTestId('block-units')).toHaveText('0');
   await panel.getByRole('button', { name: 'Add floor' }).click();
   await expect(panel.getByTestId('floor-row-A-F4')).toBeVisible();
 
   const f1 = panel.getByTestId('floor-row-A-F1');
-  await f1.getByRole('button', { name: 'Assign product' }).click();
+  await panel.getByRole('button', { name: 'Assign product' }).click();
   await panel.getByText('New product').click();
   await panel.getByLabel('New SKU').fill('SN001');
   await panel.getByLabel('New product name').fill('Sweet Snack 001');
@@ -78,7 +80,8 @@ test('full workflow: layout → floors → products → import → route → wor
   await expect(f1.getByText('Sweet Snack 001')).toBeVisible();
 
   const f2 = panel.getByTestId('floor-row-A-F2');
-  await f2.getByRole('button', { name: 'Assign product' }).click();
+  await panel.getByRole('button', { name: 'Assign product' }).click();
+  await panel.getByRole('radio', { name: 'F2' }).click();
   await panel.getByText('New product').click();
   await panel.getByLabel('New SKU').fill('SN002');
   await panel.getByLabel('New product name').fill('Spicy Snack 002');
@@ -88,12 +91,22 @@ test('full workflow: layout → floors → products → import → route → wor
   await expect(f1.getByText('Spicy Snack 002')).toHaveCount(0);
   await expect(page.getByTestId('block-A')).toHaveAttribute('data-state', 'stocked');
 
-  // Edit quantity inline, search within block
+  // Edit quantity inline
   await f2.getByLabel('Quantity of SN002 at A-F2').fill('35');
   await f2.getByLabel('Quantity of SN002 at A-F2').press('Enter');
-  await panel.getByLabel('Search products in this block').fill('spicy');
-  await expect(panel.getByTestId('floor-row-A-F1')).toHaveCount(0);
-  await expect(panel.getByTestId('floor-row-A-F2')).toBeVisible();
+  await expect(panel.getByTestId('block-units')).toHaveText('85');
+
+  // An existing product whose units per pack were set (1): not asked, the quantity field has the focus
+  await panel.getByRole('button', { name: 'Assign product' }).click();
+  await panel.getByRole('radio', { name: 'F3' }).click();
+  await panel.getByLabel('Product', { exact: true }).fill('sweet');
+  await panel.getByRole('listbox', { name: 'Matching products' }).locator('button').first().click();
+  await expect(panel.getByTestId('ask-pack')).toHaveCount(0);
+  await expect(panel.getByLabel('Quantity to assign')).toBeFocused();
+  await page.keyboard.type('12');
+  await panel.getByRole('button', { name: 'Assign to A-F3' }).click();
+  await expect(panel.getByTestId('floor-row-A-F3').getByText('Sweet Snack 001')).toBeVisible();
+  await expect(panel.getByTestId('block-units')).toHaveText('97');
 
   // 6. Products page: add SN003 and give it a location on B-F3; SN001 also on B-F1
   await page.getByRole('button', { name: 'Products', exact: true }).click();

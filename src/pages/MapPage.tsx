@@ -1,3 +1,4 @@
+import { blockColors } from '../domain/blockColors';
 import { useEffect, useMemo, useRef, useState, type ComponentType, type PointerEvent as ReactPointerEvent } from 'react';
 import { BlockPanel, deleteBlockWithConfirm } from '../components/BlockPanel';
 import { Blueprint, BlueprintLegend } from '../components/Blueprint';
@@ -33,7 +34,7 @@ type Tool = 'select' | 'block' | 'aisle' | 'wall' | 'erase' | 'entrance' | 'exit
 
 const TOOLS: { id: Tool; label: string; short: string; key: string; hint: string; icon: ComponentType<{ size?: number; className?: string }> }[] = [
   { id: 'select', label: 'Select / Move', short: 'Select', key: 'V', icon: IconPointer, hint: 'Tap a block to open it. Drag blocks or entrance/exit markers to move them.' },
-  { id: 'block', label: 'Add block', short: 'Block', key: 'B', icon: IconBlock, hint: 'Drag a rectangle to draw a block, or tap to drop a 2×2 block.' },
+  { id: 'block', label: 'Add block', short: 'Block', key: 'B', icon: IconBlock, hint: 'Tap a cell to add a 1×1 block, or drag to draw a bigger one.' },
   { id: 'aisle', label: 'Add aisle', short: 'Aisle', key: 'A', icon: IconAisle, hint: 'Tap or drag to paint walking aisles.' },
   { id: 'wall', label: 'Wall / obstacle', short: 'Wall', key: 'W', icon: IconWall, hint: 'Tap or drag to paint walls and obstacles the route must avoid.' },
   { id: 'erase', label: 'Erase', short: 'Erase', key: 'E', icon: IconEraser, hint: 'Tap or drag to clear aisles and walls back to open floor.' },
@@ -306,11 +307,7 @@ function Editor({ warehouse }: { warehouse: Warehouse }) {
         select(null, pts[pts.length - 1].id);
       }
     } else if (d.kind === 'draw-block') {
-      let r = drawRect(d.start, d.end);
-      if (r.w === 1 && r.h === 1) {
-        const big = { ...r, w: 2, h: 2 };
-        if (!validateBlockRect(warehouse, blocks, big)) r = big;
-      }
+      const r = drawRect(d.start, d.end);
       const res = store().addBlock(warehouse.id, r);
       if (res.error) toast(res.error, 'error');
       else {
@@ -336,6 +333,8 @@ function Editor({ warehouse }: { warehouse: Warehouse }) {
   const panelOpen = !!(selectedBlock || selectedPoint);
   const editing = tool !== 'select';
   const showLegend = useUi((s) => s.showLegend);
+  const colorBlocks = useUi((s) => s.colorBlocks);
+  const colors = useMemo(() => (colorBlocks ? blockColors(blocks, inventory) : undefined), [colorBlocks, blocks, inventory]);
 
   const deleteSelected = () => {
     if (selectedBlock) void deleteBlockWithConfirm(selectedBlock, () => select(null));
@@ -502,6 +501,7 @@ function Editor({ warehouse }: { warehouse: Warehouse }) {
                 warehouse={warehouse}
                 blocks={blocks}
                 stockedBlockIds={stocked}
+                blockColors={colors}
                 selectedBlockId={selectedBlockId}
                 selectedPointId={selectedPointId}
                 ghost={ghost}
@@ -518,7 +518,7 @@ function Editor({ warehouse }: { warehouse: Warehouse }) {
         </div>
         {showLegend && (
           <div className="hidden border-t border-slate-200/90 bg-white px-4 py-2 lg:block">
-            <BlueprintLegend items={['empty', 'stocked', 'outgoing', 'selected', 'aisle', 'wall', 'points']} />
+            <BlueprintLegend items={['empty', colorBlocks ? 'colors' : 'stocked', 'outgoing', 'selected', 'aisle', 'wall', 'points']} />
           </div>
         )}
       </div>

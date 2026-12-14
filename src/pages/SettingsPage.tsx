@@ -19,6 +19,8 @@ export function SettingsPage() {
   const fileRef = useRef<HTMLInputElement>(null);
   const showLegend = useUi((s) => s.showLegend);
   const setShowLegend = useUi((s) => s.setShowLegend);
+  const colorBlocks = useUi((s) => s.colorBlocks);
+  const setColorBlocks = useUi((s) => s.setColorBlocks);
 
   const exportJson = async () => {
     try {
@@ -74,6 +76,13 @@ export function SettingsPage() {
           onChange={setShowLegend}
           label="Show the colour legend under the map"
           description="Explains block, aisle, wall and entrance/exit colours on the Warehouse Map."
+        />
+        <Checkbox
+          checked={colorBlocks}
+          onChange={setColorBlocks}
+          label="Colour blocks by product"
+          description="Each stocked block gets a colour; blocks that hold the same product get the same colour, so a product is easy to find on the map."
+          className="mt-4"
         />
       </Card>
 

@@ -12,6 +12,14 @@ export const PAGES: { id: Page; label: string; short: string; description: strin
 ];
 
 const LEGEND_KEY = 'wb.showLegend';
+const COLORS_KEY = 'wb.colorBlocks';
+const readColorsPref = () => {
+  try {
+    return localStorage.getItem(COLORS_KEY) !== '0';
+  } catch {
+    return true;
+  }
+};
 const readLegendPref = () => {
   try {
     return localStorage.getItem(LEGEND_KEY) !== '0';
@@ -44,6 +52,9 @@ interface UiState {
   /** Map preference (this device only): show the colour legend under the map. */
   showLegend: boolean;
   setShowLegend(v: boolean): void;
+  /** Map preference (this device only): blocks sharing a product share a colour. */
+  colorBlocks: boolean;
+  setColorBlocks(v: boolean): void;
   setCopyPreview(r: GhostRect[] | null): void;
   navigate(page: Page): void;
   setSelectedPickList(id: string | null): void;
@@ -72,6 +83,15 @@ export const useUi = create<UiState>()((set, get) => ({
       /* private mode */
     }
     set({ showLegend: v });
+  },
+  colorBlocks: readColorsPref(),
+  setColorBlocks(v) {
+    try {
+      localStorage.setItem(COLORS_KEY, v ? '1' : '0');
+    } catch {
+      /* private mode */
+    }
+    set({ colorBlocks: v });
   },
   setCopyPreview(r) {
     set({ copyPreview: r });

@@ -1,3 +1,4 @@
+import { BLOCK_PALETTE, type BlockColor } from '../domain/blockColors';
 import { useId, useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import type { Block, GridPoint, Warehouse } from '../domain/types';
 
@@ -11,6 +12,8 @@ export interface BlueprintProps {
   blocks: Block[];
   /** Blocks that hold at least one product. */
   stockedBlockIds?: Set<string>;
+  /** Colour of each stocked block (blocks sharing a product share a colour). */
+  blockColors?: Map<string, BlockColor>;
   selectedBlockId?: string | null;
   selectedPointId?: string | null;
   routeBlockIds?: Set<string>;
@@ -184,7 +187,8 @@ export function Blueprint(props: BlueprintProps) {
                 ? 'stocked'
                 : 'empty';
         const out = !!b.outgoing && (state === 'empty' || state === 'stocked');
-        const c = out ? OUTGOING[state as 'empty' | 'stocked'] : COLORS[state];
+        const own = state === 'stocked' ? props.blockColors?.get(b.id) : undefined;
+        const c = own ?? (out ? OUTGOING[state as 'empty' | 'stocked'] : COLORS[state]);
         const selected = props.selectedBlockId === b.id;
         const stop = props.stopNumbers?.get(b.id);
         const dim = props.routeBlockIds && state === 'empty';
@@ -196,6 +200,7 @@ export function Blueprint(props: BlueprintProps) {
             data-testid={`block-${b.code}`}
             data-state={state}
             data-outgoing={b.outgoing || undefined}
+            data-color={own?.stroke}
             data-selected={selected || undefined}
             onClick={props.onBlockClick ? () => props.onBlockClick!(b) : undefined}
             style={props.onBlockClick ? { cursor: 'pointer' } : undefined}
@@ -358,7 +363,7 @@ export function Blueprint(props: BlueprintProps) {
   );
 }
 
-export type LegendItem = 'empty' | 'stocked' | 'outgoing' | 'selected' | 'route' | 'current' | 'done' | 'aisle' | 'wall' | 'points';
+export type LegendItem = 'empty' | 'stocked' | 'colors' | 'outgoing' | 'selected' | 'route' | 'current' | 'done' | 'aisle' | 'wall' | 'points';
 
 export function BlueprintLegend({ items, className }: { items: LegendItem[]; className?: string }) {
   const swatch = (fill: string, stroke: string, dashed = false) => (
@@ -367,6 +372,14 @@ export function BlueprintLegend({ items, className }: { items: LegendItem[]; cla
   const map: Record<LegendItem, [ReactNode, string]> = {
     empty: [swatch(COLORS.empty.fill, COLORS.empty.stroke, true), 'Empty block'],
     stocked: [swatch(COLORS.stocked.fill, COLORS.stocked.stroke), 'Has stock'],
+    colors: [
+      <span key="c" className="flex gap-0.5">
+        {BLOCK_PALETTE.slice(0, 3).map((p) => (
+          <span key={p.stroke} className="inline-block h-3 w-3 rounded-[3px]" style={{ background: p.fill, border: `1.5px solid ${p.stroke}` }} />
+        ))}
+      </span>,
+      'Same colour = same product',
+    ],
     outgoing: [swatch(OUTGOING.stocked.fill, AMBER), 'Outgoing'],
     selected: [swatch('#f5f3ff', BRAND), 'Selected'],
     route: [swatch(COLORS.route.fill, COLORS.route.stroke), 'On route'],

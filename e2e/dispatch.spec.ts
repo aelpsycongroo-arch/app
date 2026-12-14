@@ -46,7 +46,7 @@ async function blockUnits(page: Page, code: string) {
   await page.goto('/#/map');
   await page.getByTestId(`block-${code}`).click();
   const panel = page.getByTestId('block-panel');
-  return panel.getByText('Units', { exact: true }).locator('xpath=preceding-sibling::div[1]');
+  return panel.getByTestId('block-units');
 }
 
 test('outgoing block: dispatch a document, take returns back, and keep the day report', async ({ page }) => {
@@ -68,6 +68,25 @@ test('outgoing block: dispatch a document, take returns back, and keep the day r
   await expect(toggle).toHaveAttribute('aria-checked', 'true');
   await expect(page.getByTestId('block-A')).toHaveAttribute('data-outgoing', 'true');
   await expect(page.getByTestId('block-B')).not.toHaveAttribute('data-outgoing', 'true');
+
+  // Block B: a product without units per pack is asked for it once; the number is saved
+  await page.getByTestId('block-B').click();
+  const panel = page.getByTestId('block-panel');
+  await expect(panel.getByTestId('block-code')).toHaveText('B');
+  await panel.getByRole('button', { name: 'Assign product' }).click();
+  await panel.getByLabel('Product', { exact: true }).fill('chicken');
+  await panel.getByRole('listbox', { name: 'Matching products' }).locator('button').first().click();
+  await expect(panel.getByLabel('Units per pack')).toBeFocused();
+  await page.keyboard.type('24');
+  await page.keyboard.press('Enter');
+  await expect(panel.getByLabel('Packs to assign')).toBeFocused();
+  await page.keyboard.type('2');
+  await panel.getByRole('button', { name: 'Assign to B-F1' }).click();
+  await expect(panel.getByTestId('block-units')).toHaveText('148');
+  // blocks A and B now share a product: same colour
+  const colorOf = (code: string) => page.getByTestId(`block-${code}`).getAttribute('data-color');
+  expect(await colorOf('A')).toBeTruthy();
+  expect(await colorOf('A')).toBe(await colorOf('B'));
 
   // Returns: no employees until a document names one
   await page.goto('/#/order');
@@ -117,7 +136,7 @@ test('outgoing block: dispatch a document, take returns back, and keep the day r
 
   // Outgoing block A: 50 + 10 taken, 5 + 1 returned
   await expect(await blockUnits(page, 'A')).toHaveText('6');
-  await expect(await blockUnits(page, 'B')).toHaveText('100');
+  await expect(await blockUnits(page, 'B')).toHaveText('148');
 
   // Undo the dispatch: the 60 units go back to A; the report survives a reload
   await page.goto('/#/order');

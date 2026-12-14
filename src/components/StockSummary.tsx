@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { floorLabel, locationCode, sortFloors } from '../domain/location';
 import { formatPacks, packSizeOf } from '../domain/packs';
 import type { Block, Warehouse } from '../domain/types';
+import { blockColors } from '../domain/blockColors';
 import { useStore } from '../store/useStore';
+import { useUi } from '../store/ui';
 import { IconBox, IconX } from './icons';
 import { Badge, IconButton, SearchInput, Segmented, cx } from './ui';
 
@@ -143,6 +145,13 @@ function StockSummaryDialog({
   const [q, setQ] = useState('');
   const [openIds, setOpenIds] = useState<Set<string>>(new Set());
   const query = q.trim().toLowerCase();
+  const allBlocks = useStore((s) => s.blocks);
+  const inventory = useStore((s) => s.inventory);
+  const colorOn = useUi((s) => s.colorBlocks);
+  const colors = useMemo(
+    () => (colorOn ? blockColors(allBlocks.filter((b) => b.warehouseId === warehouse.id), inventory) : null),
+    [colorOn, allBlocks, inventory, warehouse.id],
+  );
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -213,6 +222,9 @@ function StockSummaryDialog({
                   <li key={p.id}>
                     <button type="button" onClick={() => toggle(p.id)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-slate-50">
                       <span className={cx('text-slate-400 transition-transform', open && 'rotate-90')}>›</span>
+                      {colors && (
+                        <ColorDot color={colors.get(p.locations.find((l) => colors.has(l.blockId))?.blockId ?? '')} />
+                      )}
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-medium">{p.name}</span>
                         <span className="block text-xs text-slate-500">
@@ -306,5 +318,16 @@ function Stat({ label, value }: { label: string; value: string }) {
       <div className="num text-lg font-semibold tracking-tight text-slate-900">{value}</div>
       <div className="text-[11px] font-medium text-slate-500">{label}</div>
     </div>
+  );
+}
+
+/** The map colour of the blocks a product is in. */
+function ColorDot({ color }: { color?: { fill: string; stroke: string } }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="inline-block h-3.5 w-3.5 shrink-0 rounded-[4px]"
+      style={color ? { background: color.fill, border: `2px solid ${color.stroke}` } : { border: '1.5px dashed #cbd5e1' }}
+    />
   );
 }
