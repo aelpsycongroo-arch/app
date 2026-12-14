@@ -5,6 +5,33 @@ import { Share } from '@capacitor/share';
 export const isNativeApp = () => Capacitor.isNativePlatform();
 
 /**
+ * Inside the Claude artifact viewer, a page's own downloads are blocked; the viewer's
+ * `downloads` capability saves files instead (after the viewer confirms). Elsewhere
+ * (a normal browser, the Android app) there is no `window.claude` and this stays null.
+ */
+interface ViewerDownloads {
+  save(o: { filename: string; data: Blob }): Promise<unknown>;
+}
+type ViewerWindow = { claude?: { use?: (name: string) => Promise<unknown> } };
+const viewer = typeof window !== 'undefined' ? (window as unknown as ViewerWindow).claude : undefined;
+const viewerDownloads: Promise<ViewerDownloads | null> | null = viewer?.use
+  ? viewer.use('downloads').then((d) => (d as ViewerDownloads) ?? null, () => null)
+  : null;
+
+/** Saves through the viewer when the page runs in one. Returns false when it does not. */
+async function saveInViewer(fileName: string, blob: Blob) {
+  const d = viewerDownloads && (await viewerDownloads);
+  if (!d) return false;
+  try {
+    await d.save({ filename: fileName, data: blob });
+  } catch (e) {
+    // The viewer declined in its confirmation: not an error for the user
+    if ((e as { code?: string })?.code !== 'declined') throw e;
+  }
+  return true;
+}
+
+/**
  * Saves a text file for the user. In the browser this is a normal download;
  * in the Android app (where WebView downloads do nothing) the file is written
  * to the app cache and handed to the system share sheet (Drive, email, Files…).
@@ -15,6 +42,7 @@ export async function saveTextFile(fileName: string, text: string, mimeType: str
     await Share.share({ title: fileName, files: [uri] });
     return;
   }
+  if (await saveInViewer(fileName, new Blob([text], { type: mimeType }))) return;
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([text], { type: mimeType }));
   a.download = fileName;
@@ -34,8 +62,10 @@ export async function saveBinaryFile(fileName: string, data: Uint8Array, mimeTyp
     await Share.share({ title: fileName, files: [uri] });
     return;
   }
+  const blob = new Blob([data as BlobPart], { type: mimeType });
+  if (await saveInViewer(fileName, blob)) return;
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([data as BlobPart], { type: mimeType }));
+  a.href = URL.createObjectURL(blob);
   a.download = fileName;
   document.body.appendChild(a);
   a.click();
