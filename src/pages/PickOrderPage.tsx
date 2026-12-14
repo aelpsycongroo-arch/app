@@ -18,6 +18,17 @@ const HISTORY = 40;
 
 const docs = () => import('../domain/pickOrder/documents');
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+type Toast = (t: string, tone?: 'info' | 'error' | 'success') => void;
+
+/** Saves a file and says where it went (on Android: the Documents folder). */
+async function saveFile(name: string, bytes: Uint8Array, mime: string, toast: Toast) {
+  try {
+    const { savedTo } = await saveBinaryFile(name, bytes, mime);
+    if (savedTo) toast(`Saved to ${savedTo}`, 'success');
+  } catch (e) {
+    toast(`Could not save ${name}: ${errText(e)}`, 'error');
+  }
+}
 
 export function PickOrderPage() {
   const layout = usePickOrderLayout();
@@ -114,10 +125,10 @@ function OrderTab({
     setBusy(kind);
     try {
       const d = await docs();
-      if (kind === 'pdf') await saveBinaryFile('Барааны_дараалал.pdf', await d.listPdf(flat, groupName()), PDF_MIME);
-      else await saveBinaryFile('Авах_дараалал.xlsx', await d.listXlsx(flat, groupName()), XLSX_MIME);
+      if (kind === 'pdf') await saveFile('Барааны_дараалал.pdf', await d.listPdf(flat, groupName()), PDF_MIME, toast);
+      else await saveFile('Авах_дараалал.xlsx', await d.listXlsx(flat, groupName()), XLSX_MIME, toast);
     } catch (e) {
-      toast(`Could not export the list: ${errText(e)}`, 'error');
+      toast(`Could not make the list file: ${errText(e)}`, 'error');
     } finally {
       setBusy(null);
     }
@@ -497,8 +508,8 @@ function DocumentTab({
     setBusy('pdf');
     try {
       const r = await (await docs()).documentPdf(result.doc, fit);
-      await saveBinaryFile(result.doc.base + '.pdf', r.bytes, PDF_MIME);
       if (fit && !r.fs) toast(`Too many rows for one page: the PDF has ${r.pages} pages.`, 'error');
+      await saveFile(result.doc.base + '.pdf', r.bytes, PDF_MIME, toast);
     } catch (e) {
       toast(`Could not make the PDF: ${errText(e)}`, 'error');
     } finally {
@@ -509,9 +520,7 @@ function DocumentTab({
     if (!result) return;
     setBusy('xlsx');
     try {
-      await saveBinaryFile(result.doc.base + '.xlsx', result.doc.xlsx, XLSX_MIME);
-    } catch (e) {
-      toast(`Could not save the Excel file: ${errText(e)}`, 'error');
+      await saveFile(result.doc.base + '.xlsx', result.doc.xlsx, XLSX_MIME, toast);
     } finally {
       setBusy(null);
     }

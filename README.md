@@ -28,7 +28,7 @@ The app is wrapped for Android with [Capacitor](https://capacitorjs.com/) (`andr
 **Install on a phone:** every push to this branch runs the *Android APK* GitHub Actions workflow, which builds the APK and attaches it to the **`apk-latest` release** on the repository's Releases page. Open that page on the phone, download `WarehouseBlueprint.apk`, and open it. Android will ask you to allow *Install unknown apps* for your browser or file manager the first time.
 
 - It is a **debug-signed** build intended for sideloading inside your team, not for the Play Store. The workflow caches its signing key, so newer APKs install as updates and keep the data on the phone. If the cache ever expires (GitHub deletes caches unused for 7 days), the next APK has a different signature: export a backup in Settings, uninstall, install the new APK and restore the backup.
-- All data stays on the phone (the app's own storage). *Export backup* and *Download sample CSV* open Android's share sheet (save to Drive/Files, email, …).
+- All data stays on the phone (the app's own storage). Files the app makes (*Export backup*, *Download sample CSV*, the Pick Order PDF and Excel files) are saved to the phone's **Documents/WarehouseBlueprint** folder and then offered in Android's share sheet (open, print, Drive, email, …). Closing the share sheet keeps the saved file. On Android 10 and older, saving to Documents asks for storage permission; without it, only the share sheet is offered.
 
 **Build locally** (needs Android Studio / the Android SDK and Java 21):
 

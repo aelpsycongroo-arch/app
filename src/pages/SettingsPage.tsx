@@ -22,14 +22,14 @@ export function SettingsPage() {
 
   const exportJson = async () => {
     try {
-      await saveTextFile(
+      const { savedTo } = await saveTextFile(
         `warehouse-backup-${new Date().toISOString().slice(0, 10)}.json`,
         JSON.stringify({ format: 'warehouse-blueprint', version: 1, ...store().exportSnapshot() }, null, 2),
         'application/json',
       );
+      if (savedTo) toast(`Backup saved to ${savedTo}`, 'success');
     } catch (e) {
-      // Closing the share sheet without choosing a target also lands here.
-      if (!String(e).toLowerCase().includes('cancel')) toast(`Export failed: ${e instanceof Error ? e.message : e}`, 'error');
+      toast(`Export failed: ${e instanceof Error ? e.message : e}`, 'error');
     }
   };
 
