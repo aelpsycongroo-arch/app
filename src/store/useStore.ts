@@ -118,9 +118,9 @@ export interface AppState {
   /**
    * Place `count` copies of a block, each `dx` columns and `dy` rows further than the previous
    * one, with the same size, floors and stock quantities. All or nothing: if one copy does not
-   * fit, nothing is created.
+   * fit, nothing is created. `withStock: false` copies only the size and floors.
    */
-  copyBlock(id: string, dx: number, dy: number, count: number): { blocks?: Block[]; error?: string };
+  copyBlock(id: string, dx: number, dy: number, count: number, withStock?: boolean): { blocks?: Block[]; error?: string };
   addFloor(blockId: string): void;
   removeFloor(blockId: string, floorId: string): void;
   renameFloor(blockId: string, floorId: string, name: string): void;
@@ -407,7 +407,7 @@ export const useStore = create<AppState>()((set, get) => {
       return { block };
     },
 
-    copyBlock(id, dx, dy, count) {
+    copyBlock(id, dx, dy, count, withStock = true) {
       const src = get().blocks.find((b) => b.id === id);
       if (!src) return { error: 'Block not found.' };
       const w = get().warehouses.find((x) => x.id === src.warehouseId);
@@ -418,7 +418,7 @@ export const useStore = create<AppState>()((set, get) => {
       const placed = get().blocks.filter((b) => b.warehouseId === w.id);
       const created: Block[] = [];
       const records: InventoryRecord[] = [];
-      const srcStock = get().inventory.filter((r) => r.blockId === src.id);
+      const srcStock = withStock ? get().inventory.filter((r) => r.blockId === src.id) : [];
       for (let i = 1; i <= count; i++) {
         const rect = { x: src.x + dx * i, y: src.y + dy * i, w: src.w, h: src.h };
         const error = validateBlockRect(w, placed, rect);

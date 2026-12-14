@@ -14,6 +14,8 @@ import { useUi } from "../store/ui";
 import { askConfirm } from "./confirm";
 import {
   IconAlert,
+  IconArrowLeft,
+  IconArrowRight,
   IconCheck,
   IconCopy,
   IconFit,
@@ -56,9 +58,12 @@ export async function deleteBlockWithConfirm(block: Block, after: () => void) {
 export function BlockPanel({
   block,
   onClose,
+  onSelect,
 }: {
   block: Block;
   onClose: () => void;
+  /** Open another block (the new copy after a quick copy). */
+  onSelect?: (blockId: string) => void;
 }) {
   const inventory = useStore((s) => s.inventory);
   const products = useStore((s) => s.products);
@@ -113,6 +118,7 @@ export function BlockPanel({
             Assign product
           </Button>
         )}
+        {onSelect && !assigning && <QuickCopy block={block} onSelect={onSelect} />}
       </div>
 
       {/* Floors and their products */}
@@ -173,6 +179,34 @@ export function BlockPanel({
           Delete block {block.code}
         </Button>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Arrow buttons that put an empty copy (same size and floors) right next to the block and
+ * open it, so pressing the same arrow again keeps adding copies in a row.
+ */
+function QuickCopy({ block, onSelect }: { block: Block; onSelect: (blockId: string) => void }) {
+  const toast = useUi((s) => s.toast);
+  const copy = (dx: number, dy: number) => {
+    const res = useStore.getState().copyBlock(block.id, dx, dy, 1, false);
+    if (res.error) return toast(res.error, "error");
+    onSelect(res.blocks![0].id);
+  };
+  const arrow = (label: string, dx: number, dy: number, icon: React.ReactNode) => (
+    <IconButton label={label} onClick={() => copy(dx, dy)} className="ring-1 ring-inset ring-slate-200">
+      {icon}
+    </IconButton>
+  );
+  return (
+    <div className="mt-2 flex items-center gap-1.5" data-testid="quick-copy">
+      <IconCopy size={16} className="text-slate-400" />
+      <span className="mr-auto text-xs font-medium text-slate-600">Copy next to it</span>
+      {arrow("Copy to the left", -block.w, 0, <IconArrowLeft size={18} />)}
+      {arrow("Copy above", 0, -block.h, <IconArrowLeft size={18} className="rotate-90" />)}
+      {arrow("Copy below", 0, block.h, <IconArrowRight size={18} className="rotate-90" />)}
+      {arrow("Copy to the right", block.w, 0, <IconArrowRight size={18} />)}
     </div>
   );
 }

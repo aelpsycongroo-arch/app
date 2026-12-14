@@ -147,3 +147,22 @@ describe('moving blocks as a group', () => {
     expect(s().moveBlocks([a.id, b.id], -5, 0)).toMatch(/inside the warehouse grid/);
   });
 });
+
+describe('copy without stock', () => {
+  beforeEach(async () => {
+    await useStore.getState().clearAll();
+  });
+
+  it('copies size and floors but no stock when withStock is false', () => {
+    const s = () => useStore.getState();
+    const wid = s().createWarehouse('C', 10, 6);
+    const a = s().addBlock(wid, { x: 0, y: 0, w: 2, h: 1 }).block!;
+    const p = s().saveProduct({ sku: 'X', barcode: '', name: 'X', category: '' }).product!;
+    s().assignStock(p.id, a.id, a.floors[0].id, 9);
+    const [copy] = s().copyBlock(a.id, 2, 0, 1, false).blocks!;
+    expect([copy.x, copy.w, copy.floors.length]).toEqual([2, 2, a.floors.length]);
+    expect(s().inventory.filter((r) => r.blockId === copy.id)).toHaveLength(0);
+    const [withStock] = s().copyBlock(a.id, 4, 0, 1).blocks!;
+    expect(s().inventory.filter((r) => r.blockId === withStock.id)).toHaveLength(1);
+  });
+});

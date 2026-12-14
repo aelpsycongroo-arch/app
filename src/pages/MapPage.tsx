@@ -627,7 +627,7 @@ function Editor({ warehouse }: { warehouse: Warehouse }) {
       >
         {panelOpen && <div className="sticky top-0 z-20 mx-auto h-1 w-9 translate-y-1.5 rounded-full bg-slate-300 lg:hidden" />}
         {selectedBlock ? (
-          <BlockPanel key={selectedBlock.id} block={selectedBlock} onClose={() => select(null)} />
+          <BlockPanel key={selectedBlock.id} block={selectedBlock} onClose={() => select(null)} onSelect={(id) => select(id)} />
         ) : selectedPoint ? (
           <PointPanel key={selectedPoint.id} warehouse={warehouse} point={selectedPoint} onClose={() => select(null)} />
         ) : (

@@ -314,3 +314,38 @@ test('move group: pick blocks by tap or box, drag or nudge them together', async
   await expect(page.getByTestId('group-bar')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('quick copy: each arrow press adds a copy next to the block and opens it', async ({ page }) => {
+  const W = 16;
+  await page.goto('/');
+  await page.getByLabel('Layout name').fill('Copy test');
+  await page.getByLabel('Width (cells)').fill(String(W));
+  await page.getByLabel('Height (cells)').fill('10');
+  await page.getByRole('button', { name: 'Create blank warehouse' }).click();
+  await page.getByRole('button', { name: 'Add block' }).click();
+  await drag(page, [1, 1], [2, 1], W); // A: 2×1
+  const panel = page.getByTestId('block-panel');
+  await expect(panel.getByTestId('block-code')).toHaveText('A');
+
+  await panel.getByRole('button', { name: 'Copy to the right' }).click();
+  await expect(panel.getByTestId('block-code')).toHaveText('B');
+  await panel.getByRole('button', { name: 'Copy to the right' }).click();
+  await expect(panel.getByTestId('block-code')).toHaveText('C');
+  await panel.getByRole('button', { name: 'Copy below' }).click();
+  await expect(panel.getByTestId('block-code')).toHaveText('D');
+
+  // Positions: A col 2, B col 4, C col 6 (row 2), D col 6 row 3 — each 2×1, read from Position & size
+  for (const [code, text] of [
+    ['B', 'col 4 · row 2 · 2×1'],
+    ['C', 'col 6 · row 2 · 2×1'],
+    ['D', 'col 6 · row 3 · 2×1'],
+  ] as const) {
+    await page.getByRole('button', { name: 'Select / Move' }).click();
+    await page.getByTestId(`block-${code}`).click();
+    await expect(panel.getByText(text)).toBeVisible();
+  }
+  // Copying onto an existing block is refused and the panel stays on the block
+  await panel.getByRole('button', { name: 'Copy above' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: /overlap|does not fit/i })).toBeVisible();
+  await expect(panel.getByTestId('block-code')).toHaveText('D');
+});
