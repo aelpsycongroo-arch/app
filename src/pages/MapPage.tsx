@@ -8,6 +8,8 @@ import { useSheetKeyboard } from '../components/useSheetKeyboard';
 import { askConfirm } from '../components/confirm';
 import {
   IconAisle,
+  IconArrowLeft,
+  IconArrowRight,
   IconBlock,
   IconBox,
   IconEntrance,
@@ -15,6 +17,7 @@ import {
   IconExit,
   IconLayers,
   IconMap,
+  IconMove,
   IconPlus,
   IconPointer,
   IconSettings,
@@ -30,10 +33,18 @@ import type { AccessPoint, Block, GridPoint, Warehouse } from '../domain/types';
 import { useActiveWarehouse, useStore } from '../store/useStore';
 import { useUi } from '../store/ui';
 
-type Tool = 'select' | 'block' | 'aisle' | 'wall' | 'erase' | 'entrance' | 'exit';
+type Tool = 'select' | 'group' | 'block' | 'aisle' | 'wall' | 'erase' | 'entrance' | 'exit';
 
 const TOOLS: { id: Tool; label: string; short: string; key: string; hint: string; icon: ComponentType<{ size?: number; className?: string }> }[] = [
   { id: 'select', label: 'Select / Move', short: 'Select', key: 'V', icon: IconPointer, hint: 'Tap a block to open it. Drag blocks or entrance/exit markers to move them.' },
+  {
+    id: 'group',
+    label: 'Move group',
+    short: 'Group',
+    key: 'G',
+    icon: IconMove,
+    hint: 'Tap blocks or drag a box around them, then drag one to move them all.',
+  },
   { id: 'block', label: 'Add block', short: 'Block', key: 'B', icon: IconBlock, hint: 'Tap a cell to add a 1×1 block, or drag to draw a bigger one.' },
   { id: 'aisle', label: 'Add aisle', short: 'Aisle', key: 'A', icon: IconAisle, hint: 'Tap or drag to paint walking aisles.' },
   { id: 'wall', label: 'Wall / obstacle', short: 'Wall', key: 'W', icon: IconWall, hint: 'Tap or drag to paint walls and obstacles the route must avoid.' },
@@ -41,10 +52,14 @@ const TOOLS: { id: Tool; label: string; short: string; key: string; hint: string
   { id: 'entrance', label: 'Set entrance', short: 'Entrance', key: 'I', icon: IconEntrance, hint: 'Tap an open cell to add an entrance.' },
   { id: 'exit', label: 'Set exit', short: 'Exit', key: 'O', icon: IconExit, hint: 'Tap an open cell to add an exit.' },
 ];
-const TOOL_GROUPS: Tool[][] = [['select'], ['block', 'aisle', 'wall', 'erase'], ['entrance', 'exit']];
+const TOOL_GROUPS: Tool[][] = [['select', 'group'], ['block', 'aisle', 'wall', 'erase'], ['entrance', 'exit']];
 
 type Drag =
   | { kind: 'move-block'; block: Block; offX: number; offY: number; moved: boolean }
+  /** Group tool: drag picked blocks together; a tap without moving adds or removes `toggle`. */
+  | { kind: 'move-group'; start: GridPoint; ids: string[]; toggle: string; moved: boolean }
+  /** Group tool: a box dragged on the floor picks the blocks it touches. */
+  | { kind: 'marquee'; start: GridPoint; end: GridPoint }
   | { kind: 'move-point'; point: AccessPoint; moved: boolean }
   | { kind: 'draw-block'; start: GridPoint; end: GridPoint }
   /** `pending`: a touch stroke's first cell, painted only once it is clearly not a two-finger pinch. */
@@ -183,6 +198,8 @@ function Editor({ warehouse }: { warehouse: Warehouse }) {
   const [selectedPointId, setSelectedPointId] = useState<string | null>(null);
   const [ghost, setGhost] = useState<{ x: number; y: number; w: number; h: number; valid: boolean } | null>(null);
   const [showLayout, setShowLayout] = useState(false);
+  const [group, setGroup] = useState<Set<string>>(() => new Set());
+  const [groupGhosts, setGroupGhosts] = useState<{ x: number; y: number; w: number; h: number; valid: boolean }[] | null>(null);
   const drag = useRef<Drag | null>(null);
   const sheetRef = useRef<HTMLElement>(null);
   const sheetStyle = useSheetKeyboard(sheetRef, !!(selectedBlockId || selectedPointId));
@@ -208,9 +225,42 @@ function Editor({ warehouse }: { warehouse: Warehouse }) {
     store().paintCells(warehouse.id, [c], kind);
   };
 
+  /** Where the picked blocks would land after moving dx, dy (red where one does not fit). */
+  const groupPreview = (ids: string[], dx: number, dy: number) => {
+    const set = new Set(ids);
+    const others = blocks.filter((b) => !set.has(b.id));
+    return blocks
+      .filter((b) => set.has(b.id))
+      .map((b) => {
+        const r = { x: b.x + dx, y: b.y + dy, w: b.w, h: b.h };
+        return { ...r, valid: !validateBlockRect(warehouse, others, r) };
+      });
+  };
+
+  const nudgeGroup = (dx: number, dy: number) => {
+    const err = store().moveBlocks([...group], dx, dy);
+    if (err) toast(err, 'error');
+  };
+
+  // The group tool picks blocks; leaving it drops the picks. Entering it closes the block panel.
+  useEffect(() => {
+    if (tool === 'group') select(null);
+    else setGroup(new Set());
+  }, [tool]);
+
   const onDown = (c: GridPoint, e: ReactPointerEvent) => {
     if (e.button !== 0) return;
     switch (tool) {
+      case 'group': {
+        const b = blockAt(c);
+        if (b) {
+          drag.current = { kind: 'move-group', start: c, ids: group.has(b.id) ? [...group] : [...group, b.id], toggle: b.id, moved: false };
+          return;
+        }
+        drag.current = { kind: 'marquee', start: c, end: c };
+        setGhost({ ...drawRect(c, c), valid: true });
+        return;
+      }
       case 'select': {
         const p = pointAt(c);
         // Selection happens on release, so a two-finger pinch that starts on a block does not open its panel.
@@ -257,6 +307,7 @@ function Editor({ warehouse }: { warehouse: Warehouse }) {
   const cancelDrag = () => {
     drag.current = null;
     setGhost(null);
+    setGroupGhosts(null);
   };
 
   /** With the Select tool, dragging on empty floor pans the map. */
@@ -285,6 +336,15 @@ function Editor({ warehouse }: { warehouse: Warehouse }) {
       if (!d.moved && r.x === d.block.x && r.y === d.block.y) return;
       d.moved = true;
       setGhost({ ...r, valid: !validateBlockRect(warehouse, blocks, r, d.block.id) });
+    } else if (d.kind === 'move-group') {
+      const dx = c.x - d.start.x;
+      const dy = c.y - d.start.y;
+      if (!d.moved && !dx && !dy) return;
+      d.moved = true;
+      setGroupGhosts(groupPreview(d.ids, dx, dy));
+    } else if (d.kind === 'marquee') {
+      d.end = c;
+      setGhost({ ...drawRect(d.start, c), valid: true });
     } else if (d.kind === 'move-point') {
       if (!d.moved && c.x === d.point.x && c.y === d.point.y) return;
       d.moved = true;
@@ -296,7 +356,27 @@ function Editor({ warehouse }: { warehouse: Warehouse }) {
     const d = drag.current;
     drag.current = null;
     setGhost(null);
+    setGroupGhosts(null);
     if (!d) return;
+    if (d.kind === 'move-group') {
+      if (!d.moved) {
+        const next = new Set(group);
+        if (next.has(d.toggle)) next.delete(d.toggle);
+        else next.add(d.toggle);
+        setGroup(next);
+        return;
+      }
+      setGroup(new Set(d.ids));
+      const err = store().moveBlocks(d.ids, c.x - d.start.x, c.y - d.start.y);
+      if (err) toast(err, 'error');
+      return;
+    }
+    if (d.kind === 'marquee') {
+      const r = drawRect(d.start, d.end);
+      const hit = blocks.filter((b) => b.x < r.x + r.w && r.x < b.x + b.w && b.y < r.y + r.h && r.y < b.y + b.h);
+      if (hit.length) setGroup(new Set([...group, ...hit.map((b) => b.id)]));
+      return;
+    }
     if (d.kind === 'paint' && d.pending) paint(d.pending);
     else if (d.kind === 'place') {
       const kind = tool === 'exit' ? 'exit' : 'entrance';
@@ -350,13 +430,19 @@ function Editor({ warehouse }: { warehouse: Warehouse }) {
   }, []);
 
   // Keyboard shortcuts (desktop): tool letters, Esc back to Select, Delete removes the selection.
-  const keyState = useRef({ deleteSelected, panelOpen, editing });
-  keyState.current = { deleteSelected, panelOpen, editing };
+  const keyState = useRef({ deleteSelected, panelOpen, editing, nudgeGroup, grouped: group.size > 0 });
+  keyState.current = { deleteSelected, panelOpen, editing, nudgeGroup, grouped: group.size > 0 };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       if (e.ctrlKey || e.metaKey || e.altKey || t.closest('input, textarea, select, [contenteditable], [role="dialog"], [role="alertdialog"]')) return;
       const k = keyState.current;
+      const arrow = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      if (arrow && k.grouped) {
+        e.preventDefault();
+        k.nudgeGroup(arrow[0], arrow[1]);
+        return;
+      }
       if (e.key === 'Escape') {
         if (k.editing) setTool('select');
         else if (k.panelOpen) select(null);
@@ -505,7 +591,8 @@ function Editor({ warehouse }: { warehouse: Warehouse }) {
                 selectedBlockId={selectedBlockId}
                 selectedPointId={selectedPointId}
                 ghost={ghost}
-                ghosts={copyPreview}
+                ghosts={groupGhosts ?? copyPreview}
+                groupIds={tool === 'group' ? group : undefined}
                 cellPx={CELL_PX}
                 editing={editing}
                 cursor={tool === 'select' ? 'default' : 'crosshair'}
@@ -515,6 +602,14 @@ function Editor({ warehouse }: { warehouse: Warehouse }) {
               />
             </div>
           </ZoomPan>
+          {tool === 'group' && (
+            <GroupBar
+              count={group.size}
+              onNudge={nudgeGroup}
+              onAll={() => setGroup(new Set(blocks.map((b) => b.id)))}
+              onClear={() => setGroup(new Set())}
+            />
+          )}
         </div>
         {showLegend && (
           <div className="hidden border-t border-slate-200/90 bg-white px-4 py-2 lg:block">
@@ -793,6 +888,36 @@ function PointPanel({ warehouse, point, onClose }: { warehouse: Warehouse; point
           Remove {point.kind}
         </Button>
       </div>
+    </div>
+  );
+}
+
+/** Group tool: how many blocks are picked, arrows to move them a cell at a time, all / clear. */
+function GroupBar({ count, onNudge, onAll, onClear }: { count: number; onNudge: (dx: number, dy: number) => void; onAll: () => void; onClear: () => void }) {
+  const arrow = (label: string, dx: number, dy: number, icon: React.ReactNode) => (
+    <IconButton label={label} disabled={!count} onClick={() => onNudge(dx, dy)} className="disabled:opacity-40">
+      {icon}
+    </IconButton>
+  );
+  return (
+    <div
+      className="absolute inset-x-2 bottom-2 z-10 flex items-center gap-1 rounded-xl bg-white/95 p-1.5 shadow-pop ring-1 ring-slate-200 backdrop-blur sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2"
+      data-testid="group-bar"
+    >
+      <span className="num min-w-0 flex-1 whitespace-nowrap px-2 text-sm font-semibold text-slate-800 sm:flex-none" data-testid="group-count">
+        {count} {count === 1 ? 'block' : 'blocks'}
+      </span>
+      {arrow('Move group left', -1, 0, <IconArrowLeft size={18} />)}
+      {arrow('Move group up', 0, -1, <IconArrowLeft size={18} className="rotate-90" />)}
+      {arrow('Move group down', 0, 1, <IconArrowRight size={18} className="rotate-90" />)}
+      {arrow('Move group right', 1, 0, <IconArrowRight size={18} />)}
+      <span className="mx-0.5 h-6 w-px bg-slate-200" />
+      <Button size="sm" variant="ghost" onClick={onAll} aria-label="Pick all blocks">
+        All
+      </Button>
+      <Button size="sm" variant="ghost" onClick={onClear} disabled={!count} aria-label="Clear picked blocks">
+        Clear
+      </Button>
     </div>
   );
 }

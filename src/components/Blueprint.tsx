@@ -14,6 +14,8 @@ export interface BlueprintProps {
   stockedBlockIds?: Set<string>;
   /** Colour of each stocked block (blocks sharing a product share a colour). */
   blockColors?: Map<string, BlockColor>;
+  /** Blocks picked to move together (drawn like the selected block, without handles). */
+  groupIds?: Set<string>;
   selectedBlockId?: string | null;
   selectedPointId?: string | null;
   routeBlockIds?: Set<string>;
@@ -189,7 +191,8 @@ export function Blueprint(props: BlueprintProps) {
         const out = !!b.outgoing && (state === 'empty' || state === 'stocked');
         const own = state === 'stocked' ? props.blockColors?.get(b.id) : undefined;
         const c = own ?? (out ? OUTGOING[state as 'empty' | 'stocked'] : COLORS[state]);
-        const selected = props.selectedBlockId === b.id;
+        const single = props.selectedBlockId === b.id;
+        const selected = single || !!props.groupIds?.has(b.id);
         const stop = props.stopNumbers?.get(b.id);
         const dim = props.routeBlockIds && state === 'empty';
         const fontSize = Math.min(0.72, Math.max(0.36, Math.min(b.w, b.h) * 0.42));
@@ -202,6 +205,7 @@ export function Blueprint(props: BlueprintProps) {
             data-outgoing={b.outgoing || undefined}
             data-color={own?.stroke}
             data-selected={selected || undefined}
+            data-grouped={props.groupIds?.has(b.id) || undefined}
             onClick={props.onBlockClick ? () => props.onBlockClick!(b) : undefined}
             style={props.onBlockClick ? { cursor: 'pointer' } : undefined}
             opacity={dim ? 0.55 : 1}
@@ -248,7 +252,7 @@ export function Blueprint(props: BlueprintProps) {
             {isCurrent && (
               <rect x={b.x - 0.1} y={b.y - 0.1} width={b.w + 0.2} height={b.h + 0.2} rx={0.28} fill="none" stroke="#16a34a" strokeWidth={0.14} className="pulse-ring" />
             )}
-            {selected &&
+            {single &&
               [
                 [b.x + 0.07, b.y + 0.07],
                 [b.x + b.w - 0.07, b.y + 0.07],

@@ -111,6 +111,8 @@ export interface AppState {
   addBlock(warehouseId: string, rect: { x: number; y: number; w: number; h: number }): { block?: Block; error?: string };
   updateBlock(id: string, patch: Partial<Pick<Block, 'code' | 'x' | 'y' | 'w' | 'h'>>): Result;
   deleteBlock(id: string): void;
+  /** Move several blocks together by dx columns and dy rows. All or nothing. */
+  moveBlocks(ids: string[], dx: number, dy: number): Result;
   /** Mark a block as outgoing (dispatch): confirmed documents take stock from it, returns go to it. */
   setBlockOutgoing(id: string, outgoing: boolean): void;
   /**
@@ -460,6 +462,26 @@ export const useStore = create<AppState>()((set, get) => {
         if (err) return err;
       }
       writeBlock(next);
+      return null;
+    },
+
+    moveBlocks(ids, dx, dy) {
+      if (!ids.length || (!dx && !dy)) return null;
+      const group = new Set(ids);
+      const moving = get().blocks.filter((b) => group.has(b.id));
+      if (!moving.length) return 'Block not found.';
+      const w = get().warehouses.find((x) => x.id === moving[0].warehouseId);
+      if (!w || moving.some((b) => b.warehouseId !== w.id)) return 'Blocks must be in the same layout.';
+      const others = get().blocks.filter((b) => b.warehouseId === w.id && !group.has(b.id));
+      const moved = moving.map((b) => ({ ...b, x: b.x + dx, y: b.y + dy }));
+      for (const b of moved) {
+        const err = validateBlockRect(w, others, b);
+        if (err) return `Block ${b.code} cannot go there: ${err.charAt(0).toLowerCase()}${err.slice(1)}`;
+      }
+      const byId = new Map(moved.map((b) => [b.id, b]));
+      set({ blocks: get().blocks.map((b) => byId.get(b.id) ?? b) });
+      for (const b of moved) put('blocks', b);
+      touchWarehouse(w.id, (x) => x);
       return null;
     },
 

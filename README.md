@@ -51,6 +51,7 @@ After changing web code, always run `npm run build && npx cap sync android` befo
 
 1. **Warehouse Map** — a top-down grid editor.
    - *Add block*: tap a cell for a 1×1 block, or drag a rectangle for a bigger one. Blocks get IDs A, B, C…
+   - *Move group* (G): tap blocks to pick or unpick them, or drag a box on the floor to pick every block it touches; then drag any picked block to move them all together (a preview shows where they land, red where one would not fit), or use the arrow buttons (arrow keys on a keyboard) to move them one cell at a time. *All* picks every block, *Clear* drops the picks. A move is all or nothing: if one block would overlap another block, a wall, an entrance/exit or leave the grid, nothing moves.
    - **Block colours** (on by default; Settings → Map preferences): every stocked block gets a colour, and blocks that hold the same product (directly or through other shared products) get the same colour. The map's *Details* list shows each product's colour.
    - *Select / Move*: click a block to open its side panel; drag blocks or entrance/exit markers to move them. Overlaps, walls and out-of-bounds moves are rejected.
    - *Add aisle*, *Wall / obstacle*, *Erase*: paint cells. Walls and blocks are never walked through.

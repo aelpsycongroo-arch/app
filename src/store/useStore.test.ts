@@ -123,3 +123,27 @@ describe('store persistence (IndexedDB)', () => {
     expect(useStore.getState().copyBlock(a.id, 0, 0, 1).error).toMatch(/other than 0/);
   });
 });
+
+describe('moving blocks as a group', () => {
+  beforeEach(async () => {
+    await useStore.getState().clearAll();
+  });
+
+  it('moves every block of the group, or none when one does not fit', () => {
+    const s = () => useStore.getState();
+    const wid = s().createWarehouse('G', 10, 6);
+    const a = s().addBlock(wid, { x: 0, y: 0, w: 2, h: 1 }).block!;
+    const b = s().addBlock(wid, { x: 3, y: 0, w: 1, h: 1 }).block!;
+    const c = s().addBlock(wid, { x: 6, y: 0, w: 1, h: 1 }).block!;
+    // B moves onto A's old cell while A moves too: fine, they keep their spacing
+    expect(s().moveBlocks([a.id, b.id], 1, 2)).toBeNull();
+    const pos = (id: string) => s().blocks.find((x) => x.id === id)!;
+    expect([pos(a.id).x, pos(a.id).y, pos(b.id).x, pos(b.id).y]).toEqual([1, 2, 4, 2]);
+    // Two to the right would put B on top of C's column? No: C is on row 0. Up two rows: A and B back to row 0, B at x 4 is free
+    expect(s().moveBlocks([a.id, b.id], 0, -2)).toBeNull();
+    // B onto C: rejected, nothing moves
+    expect(s().moveBlocks([a.id, b.id], 2, 0)).toMatch(/Block B cannot go there: overlaps block C/);
+    expect([pos(a.id).x, pos(b.id).x, pos(c.id).x]).toEqual([1, 4, 6]);
+    expect(s().moveBlocks([a.id, b.id], -5, 0)).toMatch(/inside the warehouse grid/);
+  });
+});

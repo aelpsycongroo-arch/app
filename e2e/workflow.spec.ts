@@ -255,3 +255,62 @@ test('imports an Excel picking list against the sample warehouse', async ({ page
   await expect(page.getByTestId('total-distance')).not.toHaveText(before!);
   await page.screenshot({ path: 'test-results/route-sample.png', fullPage: true });
 });
+
+test('move group: pick blocks by tap or box, drag or nudge them together', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const W = 16;
+  await page.goto('/');
+  await page.getByLabel('Layout name').fill('Group test');
+  await page.getByLabel('Width (cells)').fill(String(W));
+  await page.getByLabel('Height (cells)').fill('10');
+  await page.getByRole('button', { name: 'Create blank warehouse' }).click();
+
+  // Three 1×1 blocks: A (1,1), B (3,1), C (8,1)
+  await page.getByRole('button', { name: 'Add block' }).click();
+  for (const [x, y] of [[1, 1], [3, 1], [8, 1]] as const) await clickCell(page, x, y, W);
+  const at = async (code: string) => {
+    const r = page.getByTestId(`block-${code}`).locator('rect').first();
+    return [Number(await r.getAttribute('x')), Number(await r.getAttribute('y'))].map((v) => Math.round(v) + 0);
+  };
+
+  // Box around A and B picks both; tapping C adds it, tapping it again removes it
+  await page.getByRole('button', { name: 'Move group' }).click();
+  await drag(page, [0, 0], [4, 2], W);
+  await expect(page.getByTestId('group-count')).toHaveText('2 blocks');
+  await clickCell(page, 8, 1, W);
+  await expect(page.getByTestId('group-count')).toHaveText('3 blocks');
+  await clickCell(page, 8, 1, W);
+  await expect(page.getByTestId('group-count')).toHaveText('2 blocks');
+  await expect(page.getByTestId('block-A')).toHaveAttribute('data-grouped', 'true');
+  await expect(page.getByTestId('block-C')).not.toHaveAttribute('data-grouped', 'true');
+
+  // Drag A: A and B move together 2 right, 3 down
+  await drag(page, [1, 1], [3, 4], W);
+  expect(await at('A')).toEqual([3, 4]);
+  expect(await at('B')).toEqual([5, 4]);
+  expect(await at('C')).toEqual([8, 1]);
+
+  // Arrow buttons move the group one cell; All picks every block
+  await page.getByRole('button', { name: 'Move group up' }).click();
+  expect(await at('A')).toEqual([3, 3]);
+  expect(await at('B')).toEqual([5, 3]);
+  await page.getByRole('button', { name: 'Pick all blocks' }).click();
+  await expect(page.getByTestId('group-count')).toHaveText('3 blocks');
+  await page.getByRole('button', { name: 'Move group up' }).click();
+  expect(await at('A')).toEqual([3, 2]);
+  expect(await at('C')).toEqual([8, 0]);
+
+  // C is on the top row: moving up again would leave the grid, so nothing moves
+  await page.getByRole('button', { name: 'Move group up' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: /Block C cannot go there/ })).toBeVisible();
+  expect(await at('A')).toEqual([3, 2]);
+
+  // Clear, then a tap on empty floor picks nothing; leaving the tool drops the picks
+  await page.getByRole('button', { name: 'Clear picked blocks' }).click();
+  await clickCell(page, 12, 6, W);
+  await expect(page.getByTestId('group-count')).toHaveText('0 blocks');
+  await page.getByRole('button', { name: 'Select / Move' }).click();
+  await expect(page.getByTestId('group-bar')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
