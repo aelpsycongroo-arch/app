@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { MAX_PACK_SIZE } from '../domain/packs';
 import { applyChange, loadAll, replaceAll, type Change, type Snapshot, type StoreName } from '../db/db';
+import { localDay, mergeEmployees, outgoingLocations, planDispatch, type DocLine } from '../domain/dispatch';
 import { blockContains, inBounds, validateBlockRect } from '../domain/grid';
 import { cellKey, newId, nextBlockCode } from '../domain/ids';
 import { MAX_FLOORS, createEmptyWarehouse, createSampleData, defaultFloorsOf, makeFloors } from '../domain/sample';
@@ -11,6 +12,9 @@ import type {
   CellKind,
   GridPoint,
   InventoryRecord,
+  Movement,
+  MovementKind,
+  MovementPerson,
   PickList,
   PickSession,
   Product,
@@ -85,6 +89,8 @@ export interface AppState {
   pickLists: PickList[];
   sessions: PickSession[];
   settings: Settings;
+  /** Dispatches and returns, newest last. */
+  movements: Movement[];
 
   init(): Promise<void>;
   updateSettings(patch: Partial<Omit<Settings, 'id'>>): void;
@@ -105,6 +111,8 @@ export interface AppState {
   addBlock(warehouseId: string, rect: { x: number; y: number; w: number; h: number }): { block?: Block; error?: string };
   updateBlock(id: string, patch: Partial<Pick<Block, 'code' | 'x' | 'y' | 'w' | 'h'>>): Result;
   deleteBlock(id: string): void;
+  /** Mark a block as outgoing (dispatch): confirmed documents take stock from it, returns go to it. */
+  setBlockOutgoing(id: string, outgoing: boolean): void;
   /**
    * Place `count` copies of a block, each `dx` columns and `dy` rows further than the previous
    * one, with the same size, floors and stock quantities. All or nothing: if one copy does not
@@ -128,6 +136,27 @@ export interface AppState {
   startSession(pickList: PickList, route: RoutePlan): string;
   updateSession(id: string, patch: Partial<Omit<PickSession, 'id'>>): void;
   deleteSession(id: string): void;
+
+  /** Adds the distribution employee named in a document to the list (the only way to add one). */
+  noteEmployee(person: MovementPerson): void;
+  /** Takes a document's goods from the outgoing blocks of the warehouse and records the dispatch. */
+  confirmDispatch(input: {
+    warehouseId: string;
+    person: MovementPerson | null;
+    fileName?: string;
+    docNo?: string;
+    docDate?: string;
+    lines: DocLine[];
+  }): { movement?: Movement; error?: string };
+  /** Puts returned goods on the chosen outgoing locations and records the return. */
+  confirmReturn(input: {
+    kind: Exclude<MovementKind, 'dispatch'>;
+    warehouseId: string;
+    person: MovementPerson;
+    lines: { productId: string; quantity: number; blockId: string; floorId: string }[];
+  }): { movement?: Movement; error?: string };
+  /** Reverses a movement's stock changes (never below 0) and marks it undone. */
+  undoMovement(id: string): Result;
 
   exportSnapshot(): Snapshot;
   importSnapshot(s: Snapshot): Promise<void>;
@@ -162,6 +191,31 @@ export const useStore = create<AppState>()((set, get) => {
     gone.forEach((r) => del('inventory', r.id));
   };
 
+  /**
+   * Adds `delta` units at one location. Stock never goes below 0, and a record that reaches 0 is
+   * kept so the product keeps its place. Skips blocks or floors that no longer exist.
+   */
+  const changeStock = (productId: string, blockId: string, floorId: string, delta: number) => {
+    if (!delta) return;
+    const block = get().blocks.find((b) => b.id === blockId);
+    if (!block?.floors.some((f) => f.id === floorId)) return;
+    const existing = get().inventory.find((r) => r.productId === productId && r.blockId === blockId && r.floorId === floorId);
+    if (!existing && delta < 0) return;
+    const record: InventoryRecord = existing
+      ? { ...existing, quantity: Math.max(0, existing.quantity + delta) }
+      : { id: newId(), productId, warehouseId: block.warehouseId, blockId, floorId, quantity: delta };
+    set({ inventory: existing ? get().inventory.map((r) => (r.id === record.id ? record : r)) : [...get().inventory, record] });
+    put('inventory', record);
+  };
+
+  const addMovement = (m: Omit<Movement, 'id' | 'createdAt' | 'day'>) => {
+    const now = Date.now();
+    const movement: Movement = { ...m, id: newId(), createdAt: now, day: localDay(now) };
+    set({ movements: [...get().movements, movement] });
+    put('movements', movement);
+    return movement;
+  };
+
   const pointError = (w: Warehouse, at: GridPoint, ignoreId?: string): Result => {
     if (!inBounds(w.width, w.height, at.x, at.y)) return 'Point must be inside the grid.';
     if (w.cells[cellKey(at.x, at.y)] === 'wall') return 'Cannot place on a wall.';
@@ -181,6 +235,7 @@ export const useStore = create<AppState>()((set, get) => {
     pickLists: [],
     sessions: [],
     settings: DEFAULT_SETTINGS,
+    movements: [],
 
     async init() {
       const s = await loadAll();
@@ -188,7 +243,7 @@ export const useStore = create<AppState>()((set, get) => {
       if (!s.warehouses.some((w) => w.id === settings.activeWarehouseId)) {
         settings.activeWarehouseId = s.warehouses[0]?.id ?? null;
       }
-      set({ ...s, settings, loaded: true });
+      set({ ...s, movements: (s.movements ?? []).sort((a, b) => a.createdAt - b.createdAt), settings, loaded: true });
     },
 
     updateSettings(patch) {
@@ -416,6 +471,15 @@ export const useStore = create<AppState>()((set, get) => {
       touchWarehouse(b.warehouseId, (w) => w);
     },
 
+    setBlockOutgoing(id, outgoing) {
+      const b = get().blocks.find((x) => x.id === id);
+      if (!b || !!b.outgoing === outgoing) return;
+      const next = { ...b };
+      if (outgoing) next.outgoing = true;
+      else delete next.outgoing;
+      writeBlock(next);
+    },
+
     addFloor(blockId) {
       const b = get().blocks.find((x) => x.id === blockId);
       if (!b) return;
@@ -565,9 +629,66 @@ export const useStore = create<AppState>()((set, get) => {
       del('sessions', id);
     },
 
+    noteEmployee(person) {
+      const name = person.name.replace(/\s+/g, ' ').trim();
+      if (!name) return;
+      const list = get().settings.employees ?? [];
+      const next = mergeEmployees(list, { ...(person.code ? { code: person.code } : {}), name });
+      if (next !== list) get().updateSettings({ employees: next });
+    },
+
+    confirmDispatch(input) {
+      const lines = input.lines.filter((l) => Number.isInteger(l.quantity) && l.quantity > 0);
+      if (!lines.length) return { error: 'The document has no quantities to dispatch.' };
+      const locations = outgoingLocations(get().blocks, input.warehouseId);
+      if (!locations.length) return { error: 'Mark at least one block as outgoing on the Map first.' };
+      const planned = planDispatch(lines, locations, get().inventory);
+      for (const l of planned) for (const m of l.moves) changeStock(l.productId!, m.blockId, m.floorId, -m.quantity);
+      if (input.person) get().noteEmployee(input.person);
+      return { movement: addMovement({ ...input, kind: 'dispatch', lines: planned }) };
+    },
+
+    confirmReturn(input) {
+      const name = input.person.name.replace(/\s+/g, ' ').trim();
+      if (!name) return { error: input.kind === 'return' ? 'Choose the employee.' : 'Type the sales representative’s name.' };
+      const lines = input.lines.filter((l) => l.quantity > 0);
+      if (!lines.length) return { error: 'Enter a quantity for at least one product.' };
+      if (lines.some((l) => !Number.isInteger(l.quantity))) return { error: 'Quantities must be whole numbers.' };
+      const products = new Map(get().products.map((p) => [p.id, p]));
+      for (const l of lines) {
+        const b = get().blocks.find((x) => x.id === l.blockId);
+        if (!b?.outgoing || !b.floors.some((f) => f.id === l.floorId)) return { error: 'Choose an outgoing block and floor for every product.' };
+        if (!products.has(l.productId)) return { error: 'A product is no longer in the catalog.' };
+      }
+      // one line per product; the same product to two places keeps two moves
+      const byProduct = new Map<string, Movement['lines'][number]>();
+      for (const l of lines) {
+        changeStock(l.productId, l.blockId, l.floorId, l.quantity);
+        const p = products.get(l.productId)!;
+        const line = byProduct.get(l.productId) ?? { barcode: p.barcode || p.sku, name: p.name, productId: p.id, quantity: 0, moves: [], short: 0 };
+        line.quantity += l.quantity;
+        line.moves.push({ blockId: l.blockId, floorId: l.floorId, quantity: l.quantity });
+        byProduct.set(l.productId, line);
+      }
+      const person = { ...(input.person.code ? { code: input.person.code } : {}), name };
+      return { movement: addMovement({ kind: input.kind, warehouseId: input.warehouseId, person, lines: [...byProduct.values()] }) };
+    },
+
+    undoMovement(id) {
+      const m = get().movements.find((x) => x.id === id);
+      if (!m) return 'Record not found.';
+      if (m.undoneAt) return 'Already undone.';
+      const sign = m.kind === 'dispatch' ? 1 : -1;
+      for (const l of m.lines) if (l.productId) for (const mv of l.moves) changeStock(l.productId, mv.blockId, mv.floorId, sign * mv.quantity);
+      const next = { ...m, undoneAt: Date.now() };
+      set({ movements: get().movements.map((x) => (x.id === id ? next : x)) });
+      put('movements', next);
+      return null;
+    },
+
     exportSnapshot() {
-      const { warehouses, blocks, products, inventory, pickLists, sessions, settings } = get();
-      return { warehouses, blocks, products, inventory, pickLists, sessions, settings };
+      const { warehouses, blocks, products, inventory, pickLists, sessions, settings, movements } = get();
+      return { warehouses, blocks, products, inventory, pickLists, sessions, settings, movements };
     },
 
     async importSnapshot(s) {
@@ -578,7 +699,7 @@ export const useStore = create<AppState>()((set, get) => {
 
     async clearAll() {
       await flush();
-      await replaceAll({ warehouses: [], blocks: [], products: [], inventory: [], pickLists: [], sessions: [], settings: DEFAULT_SETTINGS });
+      await replaceAll({ warehouses: [], blocks: [], products: [], inventory: [], pickLists: [], sessions: [], settings: DEFAULT_SETTINGS, movements: [] });
       await get().init();
     },
   };

@@ -45,6 +45,8 @@ export interface Block extends GridPoint {
   w: number;
   h: number;
   floors: Floor[];
+  /** Outgoing (dispatch) block: confirmed documents take stock from here and returns go back here. */
+  outgoing?: boolean;
 }
 
 export interface Product {
@@ -150,4 +152,55 @@ export interface Settings {
   aisleOnly: boolean;
   /** Pick order: products in shelf (walking) order, with categories. Missing = the built-in seed list. */
   pickOrder?: { layout: PoLayout; updatedAt: number };
+  /** Distribution employees, added only from the names in uploaded movement documents. */
+  employees?: MovementPerson[];
+}
+
+/* ---------------------- dispatches and returns ---------------------- */
+
+/**
+ * dispatch: goods loaded for a distribution employee from a movement document.
+ * return: goods a distribution employee brought back.
+ * repReturn: goods a sales representative brought back (name typed by hand).
+ */
+export type MovementKind = 'dispatch' | 'return' | 'repReturn';
+
+export interface MovementPerson {
+  /** Employee code from the document, e.g. "1020". */
+  code?: string;
+  name: string;
+}
+
+/** Stock taken from (dispatch) or put on (returns) one location. */
+export interface MovementMove {
+  blockId: string;
+  floorId: string;
+  quantity: number;
+}
+
+export interface MovementLine {
+  barcode: string;
+  name: string;
+  productId: string | null;
+  /** Quantity on the document or entered for the return. */
+  quantity: number;
+  moves: MovementMove[];
+  /** Units that could not be taken from the outgoing blocks (dispatch only). */
+  short: number;
+}
+
+export interface Movement {
+  id: string;
+  kind: MovementKind;
+  warehouseId: string;
+  createdAt: number;
+  /** Local calendar day, YYYY-MM-DD. */
+  day: string;
+  person: MovementPerson | null;
+  fileName?: string;
+  docNo?: string;
+  docDate?: string;
+  lines: MovementLine[];
+  /** Set when the movement was undone; its stock changes were reversed. */
+  undoneAt?: number;
 }

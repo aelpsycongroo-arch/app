@@ -518,7 +518,7 @@ function Editor({ warehouse }: { warehouse: Warehouse }) {
         </div>
         {showLegend && (
           <div className="hidden border-t border-slate-200/90 bg-white px-4 py-2 lg:block">
-            <BlueprintLegend items={['empty', 'stocked', 'selected', 'aisle', 'wall', 'points']} />
+            <BlueprintLegend items={['empty', 'stocked', 'outgoing', 'selected', 'aisle', 'wall', 'points']} />
           </div>
         )}
       </div>

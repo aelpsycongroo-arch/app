@@ -334,3 +334,26 @@ export const IconMore = make(
   </>,
   'IconMore',
 );
+export const IconTruck = make(
+  <>
+    <path d="M3 6.5h10.5v9.5H3z" />
+    <path d="M13.5 9.5h4l3 3.2V16h-7" />
+    <circle cx="7" cy="17.5" r="1.8" />
+    <circle cx="17" cy="17.5" r="1.8" />
+  </>,
+  'IconTruck',
+);
+export const IconReturn = make(
+  <>
+    <path d="M9 14 4.5 9.5 9 5" />
+    <path d="M4.5 9.5H15a4.5 4.5 0 0 1 0 9h-3" />
+  </>,
+  'IconReturn',
+);
+export const IconCalendar = make(
+  <>
+    <rect x="3.5" y="5" width="17" height="15" rx="2.5" />
+    <path d="M3.5 10h17M8 3v4M16 3v4" />
+  </>,
+  'IconCalendar',
+);

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { askConfirm } from '../components/confirm';
-import { IconAlert, IconBox, IconDownload, IconFile, IconListOrder, IconPlus, IconRestore, IconTrash, IconUndo, IconUpload, IconX } from '../components/icons';
+import { IconAlert, IconBox, IconCalendar, IconDownload, IconFile, IconListOrder, IconReturn, IconPlus, IconRestore, IconTrash, IconUndo, IconUpload, IconX } from '../components/icons';
 import { PickOrderList } from '../components/PickOrderList';
 import { Badge, Button, Callout, Card, Checkbox, Dialog, Field, IconButton, Input, PageHeader, SearchInput, Segmented, Select, Spinner, cx } from '../components/ui';
 import type { SortedDocument } from '../domain/pickOrder/documents';
@@ -9,8 +9,11 @@ import { saveBinaryFile } from '../platform';
 import { savePickOrder, seedLayout, usePickOrderLayout } from '../store/pickOrder';
 import { useStore } from '../store/useStore';
 import { useUi } from '../store/ui';
+import { DayReportTab } from './dispatch/DayReportTab';
+import { DispatchCard } from './dispatch/DispatchCard';
+import { ReturnsTab } from './dispatch/ReturnsTab';
 
-type Tab = 'list' | 'doc';
+type Tab = 'list' | 'doc' | 'returns' | 'day';
 const PDF_MIME = 'application/pdf';
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const FIT_KEY = 'pickorder.fit';
@@ -57,25 +60,46 @@ export function PickOrderPage() {
     <div className="mx-auto max-w-3xl px-4 py-5 sm:px-6 sm:py-6">
       <PageHeader
         title="Pick Order"
-        description="Products in the order they sit on the shelves. Movement documents (Excel or the ERP's PDF) are re-sorted into this order, so the picker walks the warehouse once."
+        description="Products in shelf order. Movement documents are sorted into this order, confirmed documents are dispatched from the outgoing blocks, and returns go back to them."
       />
-      <Segmented
-        className="mb-4 flex w-full sm:w-auto"
-        ariaLabel="Pick order"
-        value={tab}
-        onChange={setTab}
-        options={[
-          { id: 'list', label: 'Product order', count: flat.length, icon: <IconListOrder size={16} /> },
-          { id: 'doc', label: 'Sort a document', icon: <IconFile size={16} /> },
-        ]}
-      />
+      <div className="-mx-4 mb-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+        <Segmented
+          className="flex min-w-max sm:min-w-0"
+          ariaLabel="Pick order"
+          value={tab}
+          onChange={setTab}
+          options={[
+            { id: 'list', label: <Label short="Order" long="Product order" />, count: flat.length, icon: <TabIcon icon={<IconListOrder size={16} />} /> },
+            { id: 'doc', label: <Label short="Document" long="Sort a document" />, icon: <TabIcon icon={<IconFile size={16} />} /> },
+            { id: 'returns', label: 'Returns', icon: <TabIcon icon={<IconReturn size={16} />} /> },
+            { id: 'day', label: <Label short="Day" long="Day report" />, icon: <TabIcon icon={<IconCalendar size={16} />} /> },
+          ]}
+        />
+      </div>
       <div hidden={tab !== 'list'}>
         <OrderTab layout={layout} flat={flat} cats={cats} commit={commit} undo={undo} canUndo={history.length > 0} toast={toast} />
       </div>
       <div hidden={tab !== 'doc'}>
         <DocumentTab active={tab === 'doc'} flat={flat} layout={layout} commit={commit} toast={toast} />
       </div>
+      {tab === 'returns' && <ReturnsTab toast={toast} />}
+      {tab === 'day' && <DayReportTab toast={toast} />}
     </div>
+  );
+}
+
+/** Tab icons are left out on phones so the four tabs fit. */
+function TabIcon({ icon }: { icon: React.ReactNode }) {
+  return <span className="max-sm:hidden">{icon}</span>;
+}
+
+/** A tab label that is shorter on phones. */
+function Label({ short, long }: { short: string; long: string }) {
+  return (
+    <>
+      <span className="sm:hidden">{short}</span>
+      <span className="max-sm:hidden">{long}</span>
+    </>
   );
 }
 
@@ -583,6 +607,8 @@ function DocumentTab({
           {error}
         </Callout>
       )}
+
+      {doc && <DispatchCard doc={doc} toast={toast} />}
 
       {doc && (
         <Card

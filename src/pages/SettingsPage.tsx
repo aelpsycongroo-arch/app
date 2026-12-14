@@ -51,6 +51,7 @@ export function SettingsPage() {
         inventory: data.inventory ?? [],
         pickLists: data.pickLists ?? [],
         sessions: data.sessions ?? [],
+        movements: data.movements ?? [],
         settings: data.settings,
       });
       toast('Backup restored.', 'success');

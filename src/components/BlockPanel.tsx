@@ -22,6 +22,7 @@ import {
   IconPencil,
   IconPlus,
   IconTrash,
+  IconTruck,
   IconX,
 } from "./icons";
 import {
@@ -127,6 +128,7 @@ export function BlockPanel({
           <MiniStat label="SKUs" value={skuCount} />
           <MiniStat label="Units" value={totalUnits.toLocaleString()} />
         </div>
+        <OutgoingToggle block={block} />
       </div>
 
       <Section title="Position & size" icon={<IconFit size={16} />} meta={`col ${block.x + 1} · row ${block.y + 1} · ${block.w}×${block.h}`}>
@@ -212,6 +214,50 @@ export function BlockPanel({
         </Button>
       </div>
     </div>
+  );
+}
+
+/** Outgoing (dispatch) block: confirmed documents take stock from it, returns are put on it. */
+function OutgoingToggle({ block }: { block: Block }) {
+  const on = !!block.outgoing;
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      data-testid="outgoing-toggle"
+      onClick={() => useStore.getState().setBlockOutgoing(block.id, !on)}
+      className={cx(
+        "mt-2 flex w-full items-center gap-3 rounded-lg border px-3 py-2 text-left transition-colors",
+        on
+          ? "border-amber-300 bg-amber-50 text-amber-900"
+          : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50",
+      )}
+    >
+      <IconTruck size={18} className={on ? "text-amber-600" : "text-slate-400"} />
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-medium">Outgoing block</span>
+        <span className="block text-xs leading-snug opacity-75">
+          {on
+            ? "Dispatch takes stock from here; returns come back here."
+            : "Mark it to dispatch from it and take returns into it."}
+        </span>
+      </span>
+      <span
+        aria-hidden="true"
+        className={cx(
+          "relative h-5 w-9 shrink-0 rounded-full transition-colors",
+          on ? "bg-amber-500" : "bg-slate-300",
+        )}
+      >
+        <span
+          className={cx(
+            "absolute top-0.5 h-4 w-4 rounded-full bg-white shadow-xs transition-[left]",
+            on ? "left-[18px]" : "left-0.5",
+          )}
+        />
+      </span>
+    </button>
   );
 }
 

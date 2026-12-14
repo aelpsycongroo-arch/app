@@ -70,9 +70,12 @@ After changing web code, always run `npm run build && npx cap sync android` befo
    - invalid quantity → edit it; stock shortfalls are warnings.
    The list can only be created once every row is resolved or excluded. Locations are never guessed.
 5. **Picking Route** — choose list, entrance and exit. Shows the path on a zoomable blueprint with numbered stops, total walking distance, block count, floors and units, and a timeline from the entrance (`IN`) through the numbered stops (picks grouped floor by floor) to the exit (`OUT`), with the walking distance of each leg. Tap a stop or block to highlight its leg.
-6. **Pick Order** — the products in the order they sit on the shelves (walking order), and sorting of goods-movement documents into that order so the picker walks the warehouse once. Two tabs:
+6. **Pick Order** — the products in the order they sit on the shelves (walking order), and sorting of goods-movement documents into that order so the picker walks the warehouse once; dispatch of confirmed documents from the outgoing blocks; returns; and a day report. Four tabs:
    - *Product order*: a numbered list (seeded with the saved 96-product order, categories *Dog*, *L* and *ml*). Drag a product by its handle to reorder it; drag a category header to move all its products. Drop a product between two products of a category and it joins that category. Tap the number for *Move to top / bottom*, *Move to position N*, *Category*, *New category with this product* and *Remove from list*. Tap a category name to rename, move, collapse or delete it; deleting a category keeps its products in place. Search covers name, barcode and category, and dragging is off while searching. Undo goes back 40 steps. Also: *Add from catalog* (catalog products not in the list yet, matched by barcode or SKU, go into the category of the same name), *List PDF*, *List Excel* and *Restore saved order*. The list is stored with the app's data, so it is included in backups.
    - *Sort a document*: choose or drop an `.xlsx`, `.xls` or text `.pdf` movement document (the barcode column «Баар код» is the key). Rows are re-sorted into the list order, and the № column is renumbered. Rows of the same product (different expiry dates) stay together. Products that are not in the list go last, and *Add to the end of the list* adds them. Excel files keep their title, footer, styles, merges and same-row formulas. ERP PDFs are rebuilt into a table from their text. Download the sorted Excel file (A4 print setup, header row repeated) or an A4 pick sheet PDF with an «Авсан» tick column. *Fit the PDF on one A4 page* (on by default) shrinks the text from 8.6 pt down to 5.4 pt until it fits. ExcelJS, pdf.js and pdfmake are loaded only when a document is opened.
+     **Dispatch** (Гарж байгаа): a card under the drop zone shows the distribution employee read from the document («Түгээгч: 1020 - Энхбат», or a receiving warehouse named `1020~Энхбат`), its № and date, the product and unit counts, and where each product would be taken from. *Confirm dispatch* takes the quantities from the **outgoing blocks** (switch *Outgoing block* on in a block's panel on the Map; outgoing blocks are amber on the map) in block-code, then floor order. Units that are not there (or products not in the catalog) are recorded as *short*; stock never goes below 0. A confirmed document shows *Dispatched* with *Undo dispatch* and cannot be confirmed twice. Opening a document adds its employee to the employee list.
+   - *Returns* (Буцаалт): *Distributor return* — choose the distribution employee from the list. Employees are added only from the names in uploaded documents; there is no other way to add one. The goods loaded on their latest dispatch day (less what they already returned) are listed; enter what came back and the outgoing floor it goes to (default: the outgoing floor that already holds the product). *Sales rep return* (Худалдааны төлөөлөгчийн буцаалт) — type the sales representative's name. Both can *Add a product* from the catalog. *Confirm return* adds the goods to the outgoing blocks.
+   - *Day report*: pick a day (‹ › jump between days with records). Totals dispatched, returned, net out and short; per employee, what was loaded on them and what came back; sales rep returns; every product; and every record, each with *Undo* (reverses its stock change; undone records stay listed). Dispatches and returns are kept in IndexedDB and in backups.
 7. **Worker Mode** — mobile-first, without the app navigation while picking. One stop at a time: `STOP 1 of 4 · BLOCK A`, then large rows like *Floor 1 — Sweet Snack 001 — Collect 5* with **Collected** / **Skip** buttons. *Complete block*, *Next*, *Previous* in a bar at the bottom of the screen, a progress bar, the live map (a *Live map* tab on phones), and a finish screen listing anything skipped with *Go back to Block X*. Sessions are saved continuously; unfinished ones can be resumed after a reload from the Worker Mode screen.
 8. **Settings** — grouped into *Warehouse configuration* (layout name, floors per new block), *Map preferences* (legend, stored on the device), *Walking distance & routing* (metres per grid cell, “walk on aisles only”), *Backup & restore* (JSON export/restore) and *Sample data & reset*.
 
@@ -80,12 +83,17 @@ After changing web code, always run `npm run build && npx cap sync android` befo
 
 ```
 Warehouse { id, name, width, height, cells{ "x,y": aisle|wall }, points[ entrance|exit ] }
-Block     { id, warehouseId, code, x, y, w, h, floors[ { id, level, name } ] }
+Block     { id, warehouseId, code, x, y, w, h, floors[ { id, level, name } ], outgoing? }
 Product   { id, sku, barcode, name, category }
 InventoryRecord { id, productId, warehouseId, blockId, floorId, quantity }   // one per product per floor
 PickList  { id, warehouseId, name, lines[ { productId, sku, quantity, blockId, floorId } ] }
 PickSession { id, pickListId, route (snapshot), itemStatus{ lineId: pending|collected|skipped }, currentStop, status }
+Movement  { id, kind: dispatch|return|repReturn, warehouseId, day (YYYY-MM-DD), person{ code?, name }, fileName?, docNo?, docDate?,
+            lines[ { barcode, name, productId, quantity, moves[ { blockId, floorId, quantity } ], short } ], undoneAt? }
+Settings.employees[ { code?, name } ]   // distribution employees, from documents only
 ```
+
+IndexedDB version 2 adds the `movements` store; older databases are upgraded in place and older backups restore with no movements.
 
 Block and floor are separate fields everywhere; the display code `A-F2` is derived (`block.code` + `-F` + `floor.level`), so renaming a block updates all its location codes.
 
@@ -97,7 +105,7 @@ Block and floor are separate fields everywhere; the display code `A-F2` is deriv
 - **Legs**: each leg is then computed with **A\*** (Manhattan heuristic, 4-directional movement) from where the worker stands to the nearest access cell of the next block. The reported total is the sum of these actual legs.
 - Unreachable blocks, unreachable exits and lines whose block/floor was deleted are reported, not silently dropped.
 
-Pick order: `src/domain/pickOrder/` holds the order list model (`model.ts`), the Excel sorter (`sortExcel.ts`), the ERP PDF table parser (`parsePdf.ts`), the A4 PDF layout (`pdfLayout.ts`) and the browser loading and export code (`documents.ts`). Tests run on the real samples in `fixtures/pick-order/`.
+Pick order: `src/domain/pickOrder/` holds the order list model (`model.ts`), the Excel sorter (`sortExcel.ts`), the ERP PDF table parser (`parsePdf.ts`), the A4 PDF layout (`pdfLayout.ts`) and the browser loading and export code (`documents.ts`). Tests run on the real samples in `fixtures/pick-order/`. Dispatch, returns and the day report: `src/domain/dispatch.ts` (reading the employee, allocation from outgoing blocks, return targets, day totals) and `src/pages/dispatch/`.
 
 Code: `src/domain/grid.ts` (walk grid, A*, BFS), `src/domain/routing.ts` (grouping, ordering, plan), `src/domain/matching.ts` (import matching), `src/domain/spreadsheet.ts` (file parsing).
 
@@ -110,7 +118,7 @@ src/
   store/       Zustand stores (app data with write-behind persistence, UI, import draft)
   components/  Blueprint SVG, zoom/pan viewport, block panel, UI primitives, icons, confirm dialog
   pages/       Map, Products, Import, Route, Pick Order, Worker, Settings
-e2e/           Playwright end-to-end tests (desktop workflow, phone layout, pick order)
+e2e/           Playwright end-to-end tests (desktop workflow, phone layout, pick order, dispatch and returns)
 fixtures/      sample documents used by the tests
 ```
 

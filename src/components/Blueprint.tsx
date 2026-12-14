@@ -42,6 +42,12 @@ const COLORS = {
   done: { fill: '#e7f6ee', stroke: '#22a05a', text: '#14532d' },
   current: { fill: '#16a34a', stroke: '#166534', text: '#ffffff' },
 };
+/** Outgoing (dispatch) blocks, when they are not on a route. */
+const OUTGOING = {
+  empty: { fill: '#fffbeb', stroke: '#d97706', text: '#78350f' },
+  stocked: { fill: '#fef3c7', stroke: '#d97706', text: '#78350f' },
+};
+const AMBER = '#d97706';
 const FLOOR = '#ffffff';
 const AISLE = '#f6efdc';
 const WALL = '#3a3a46';
@@ -177,7 +183,8 @@ export function Blueprint(props: BlueprintProps) {
               : props.stockedBlockIds?.has(b.id)
                 ? 'stocked'
                 : 'empty';
-        const c = COLORS[state];
+        const out = !!b.outgoing && (state === 'empty' || state === 'stocked');
+        const c = out ? OUTGOING[state as 'empty' | 'stocked'] : COLORS[state];
         const selected = props.selectedBlockId === b.id;
         const stop = props.stopNumbers?.get(b.id);
         const dim = props.routeBlockIds && state === 'empty';
@@ -188,6 +195,7 @@ export function Blueprint(props: BlueprintProps) {
             key={b.id}
             data-testid={`block-${b.code}`}
             data-state={state}
+            data-outgoing={b.outgoing || undefined}
             data-selected={selected || undefined}
             onClick={props.onBlockClick ? () => props.onBlockClick!(b) : undefined}
             style={props.onBlockClick ? { cursor: 'pointer' } : undefined}
@@ -214,11 +222,24 @@ export function Blueprint(props: BlueprintProps) {
               width={b.w - 0.14}
               height={b.h - 0.14}
               rx={0.16}
-              fill={selected && state === 'empty' ? '#faf8ff' : c.fill}
+              fill={selected && state === 'empty' && !out ? '#faf8ff' : c.fill}
               stroke={selected ? BRAND : c.stroke}
-              strokeWidth={selected ? 0.11 : state === 'empty' ? 0.05 : 0.07}
-              strokeDasharray={state === 'empty' && !selected ? '0.18 0.12' : undefined}
+              strokeWidth={selected ? 0.11 : state === 'empty' && !out ? 0.05 : 0.08}
+              strokeDasharray={state === 'empty' && !selected && !out ? '0.18 0.12' : undefined}
             />
+            {b.outgoing && (
+              <g pointerEvents="none" aria-label="Outgoing block">
+                <circle cx={b.x + b.w - 0.12} cy={b.y + 0.12} r={0.34} fill={AMBER} stroke="#fff" strokeWidth={0.07} />
+                <path
+                  d={`M ${b.x + b.w - 0.29} ${b.y + 0.12} h 0.3 m -0.12 -0.12 l 0.12 0.12 l -0.12 0.12`}
+                  fill="none"
+                  stroke="#fff"
+                  strokeWidth={0.07}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </g>
+            )}
             {isCurrent && (
               <rect x={b.x - 0.1} y={b.y - 0.1} width={b.w + 0.2} height={b.h + 0.2} rx={0.28} fill="none" stroke="#16a34a" strokeWidth={0.14} className="pulse-ring" />
             )}
@@ -337,7 +358,7 @@ export function Blueprint(props: BlueprintProps) {
   );
 }
 
-export type LegendItem = 'empty' | 'stocked' | 'selected' | 'route' | 'current' | 'done' | 'aisle' | 'wall' | 'points';
+export type LegendItem = 'empty' | 'stocked' | 'outgoing' | 'selected' | 'route' | 'current' | 'done' | 'aisle' | 'wall' | 'points';
 
 export function BlueprintLegend({ items, className }: { items: LegendItem[]; className?: string }) {
   const swatch = (fill: string, stroke: string, dashed = false) => (
@@ -346,6 +367,7 @@ export function BlueprintLegend({ items, className }: { items: LegendItem[]; cla
   const map: Record<LegendItem, [ReactNode, string]> = {
     empty: [swatch(COLORS.empty.fill, COLORS.empty.stroke, true), 'Empty block'],
     stocked: [swatch(COLORS.stocked.fill, COLORS.stocked.stroke), 'Has stock'],
+    outgoing: [swatch(OUTGOING.stocked.fill, AMBER), 'Outgoing'],
     selected: [swatch('#f5f3ff', BRAND), 'Selected'],
     route: [swatch(COLORS.route.fill, COLORS.route.stroke), 'On route'],
     current: [swatch(COLORS.current.fill, COLORS.current.stroke), 'Current stop'],
