@@ -108,9 +108,17 @@ test('full workflow: layout → floors → products → import → route → wor
   await expect(panel.getByTestId('floor-row-A-F3').getByText('Sweet Snack 001')).toBeVisible();
   await expect(panel.getByTestId('block-units')).toHaveText('97');
 
+  // Recount SN002 on A-F2 by its stack: 4 in a layer × 10 layers = 40
+  await f2.getByRole('button', { name: 'Count SN002 at A-F2 by stack' }).click();
+  await f2.getByLabel('Units in one layer of the stack').fill('4');
+  await f2.getByLabel('Layers of the stack').fill('10');
+  await f2.getByRole('button', { name: 'Set 40 units' }).click();
+  await expect(f2.getByLabel('Quantity of SN002 at A-F2')).toHaveValue('40');
+  await expect(panel.getByTestId('block-units')).toHaveText('102');
+
   // 6. Products page: add SN003 and give it a location on B-F3; SN001 also on B-F1
   await page.getByRole('button', { name: 'Products', exact: true }).click();
-  await expect(page.getByTestId('product-row-SN002')).toContainText('A-F2 × 35');
+  await expect(page.getByTestId('product-row-SN002')).toContainText('A-F2 × 40');
   await page.getByRole('button', { name: 'Add product' }).click();
   await page.getByLabel('SKU', { exact: true }).fill('SN003');
   await page.getByLabel('Product name').fill('Chocolate Bar');

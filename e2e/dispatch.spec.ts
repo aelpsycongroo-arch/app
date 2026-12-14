@@ -80,9 +80,13 @@ test('outgoing block: dispatch a document, take returns back, and keep the day r
   await page.keyboard.type('24');
   await page.keyboard.press('Enter');
   await expect(panel.getByLabel('Packs to assign')).toBeFocused();
-  await page.keyboard.type('2');
+  // Stack: 7 in a layer × 9 layers = 63 packs of 24
+  await panel.getByLabel('Packs in one layer of the stack').fill('7');
+  await panel.getByLabel('Layers of the stack').fill('9');
+  await expect(panel.getByTestId('stack-total')).toHaveText('= 63 packs');
+  await expect(panel.getByLabel('Packs to assign')).toHaveValue('63');
   await panel.getByRole('button', { name: 'Assign to B-F1' }).click();
-  await expect(panel.getByTestId('block-units')).toHaveText('148');
+  await expect(panel.getByTestId('block-units')).toHaveText('1,612');
   // blocks A and B now share a product: same colour
   const colorOf = (code: string) => page.getByTestId(`block-${code}`).getAttribute('data-color');
   expect(await colorOf('A')).toBeTruthy();
@@ -136,7 +140,7 @@ test('outgoing block: dispatch a document, take returns back, and keep the day r
 
   // Outgoing block A: 50 + 10 taken, 5 + 1 returned
   await expect(await blockUnits(page, 'A')).toHaveText('6');
-  await expect(await blockUnits(page, 'B')).toHaveText('148');
+  await expect(await blockUnits(page, 'B')).toHaveText('1,612');
 
   // Undo the dispatch: the 60 units go back to A; the report survives a reload
   await page.goto('/#/order');

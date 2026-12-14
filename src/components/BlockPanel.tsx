@@ -18,6 +18,7 @@ import {
   IconCopy,
   IconFit,
   IconInfo,
+  IconLayers,
   IconPencil,
   IconPlus,
   IconTrash,
@@ -345,6 +346,7 @@ function FloorRow({
   records: { record: InventoryRecord; product: Product }[];
 }) {
   const store = useStore.getState;
+  const [stacking, setStacking] = useState<string | null>(null);
   const toast = useUi((s) => s.toast);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(floor.name);
@@ -430,6 +432,15 @@ function FloorRow({
                 <IconButton
                   size="sm"
                   variant="ghost"
+                  className={stacking === record.id ? "!bg-brand-50 !text-brand-700" : "text-slate-400"}
+                  label={`Count ${product.sku} at ${code} by stack`}
+                  onClick={() => setStacking(stacking === record.id ? null : record.id)}
+                >
+                  <IconLayers size={15} />
+                </IconButton>
+                <IconButton
+                  size="sm"
+                  variant="ghost"
                   className="text-slate-400 hover:!bg-red-50 hover:!text-red-600"
                   label={`Remove ${product.sku} from ${code}`}
                   onClick={() => store().removeStock(record.id)}
@@ -437,6 +448,17 @@ function FloorRow({
                   <IconX size={15} />
                 </IconButton>
               </div>
+              {stacking === record.id && (
+                <StackRecount
+                  packSize={packSizeOf(product)}
+                  onSet={(q) => {
+                    const err = store().setStockQuantity(record.id, q);
+                    if (err) return toast(err, "error");
+                    toast(`${product.name} at ${code}: ${q.toLocaleString()} units.`, "success");
+                    setStacking(null);
+                  }}
+                />
+              )}
             </li>
           ))}
         </ul>
@@ -568,6 +590,81 @@ export function PackQtyInput({
       >
         = {total.toLocaleString()}
       </span>
+    </div>
+  );
+}
+
+/**
+ * Stack calculator: how many in one layer of the stack × how many layers. 7 in a layer and
+ * 9 layers = 63 (packs for a product sold in packs, otherwise units). Reports the result.
+ */
+function StackFields({
+  unit,
+  onTotal,
+  autoFocus,
+  live,
+}: {
+  unit: "packs" | "units";
+  onTotal: (n: number) => void;
+  autoFocus?: boolean;
+  /** Report every change (0 while a field is empty), not only complete results. */
+  live?: boolean;
+}) {
+  const [inLayer, setInLayer] = useState("");
+  const [layers, setLayers] = useState("");
+  const a = Number(inLayer || 0);
+  const b = Number(layers || 0);
+  const total = a * b;
+  const change = (va: string, vb: string) => {
+    const n = Number(va || 0) * Number(vb || 0);
+    if (va && vb) onTotal(n);
+    else if (live) onTotal(0);
+  };
+  const box = (label: string, v: string, aria: string, set: (v: string) => void, focus?: boolean) => (
+    <Field label={label}>
+      <Input
+        type="text"
+        inputMode="numeric"
+        enterKeyHint="next"
+        value={v}
+        autoFocus={focus}
+        placeholder="0"
+        aria-label={aria}
+        onFocus={(e) => e.currentTarget.select()}
+        onChange={(e) => set(digitsOnly(e.target.value).slice(0, 5))}
+        className="num w-20 text-center"
+      />
+    </Field>
+  );
+  return (
+    <div className="flex flex-wrap items-end gap-2" data-testid="stack-fields">
+      {box("In stack", inLayer, `${unit === "packs" ? "Packs" : "Units"} in one layer of the stack`, (v) => {
+        setInLayer(v);
+        change(v, layers);
+      }, autoFocus)}
+      <span className="pb-2 text-slate-400">×</span>
+      {box("Layers", layers, "Layers of the stack", (v) => {
+        setLayers(v);
+        change(inLayer, v);
+      })}
+      <div className="pb-2 text-sm text-slate-600" data-testid="stack-total">
+        ={" "}
+        <strong className="num text-slate-900">{total.toLocaleString()}</strong> {unit}
+      </div>
+    </div>
+  );
+}
+
+/** Recount the stock of one product on a floor by its stack: sets the quantity. */
+function StackRecount({ packSize, onSet }: { packSize: number; onSet: (quantity: number) => void }) {
+  const [n, setN] = useState(0);
+  const unit = packSize > 1 ? "packs" : "units";
+  return (
+    <div className="flex w-full flex-wrap items-end gap-2 rounded-lg bg-brand-50/60 p-2.5">
+      <StackFields unit={unit} onTotal={setN} autoFocus live />
+      <Button size="sm" variant="primary" className="mb-1 ml-auto" disabled={!n} onClick={() => onSet(n * packSize)}>
+        Set {n.toLocaleString()} {unit}
+      </Button>
     </div>
   );
 }
@@ -842,6 +939,11 @@ function AssignForm({
         </div>
       ) : (
         (mode === "new" || product) && (
+          <div className="flex flex-col gap-3">
+          <StackFields
+            unit={packSize > 1 ? "packs" : "units"}
+            onTotal={(n) => (packSize > 1 ? setPacks(String(n)) : setLoose(String(n)))}
+          />
           <div className="flex flex-wrap items-end gap-2.5">
             <AddQtyFields
               packSize={packSize}
@@ -854,6 +956,7 @@ function AssignForm({
             <Button type="submit" variant="primary" className="ml-auto" icon={<IconCheck size={16} />}>
               Assign to {code}
             </Button>
+          </div>
           </div>
         )
       )}
